@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naija Weather 🇳🇬 — Nigerian cities forecast</title>
+<meta name="description" content="Live weather for 16 Nigerian cities: current conditions, hourly and 7-day forecast, rain and heat advice. Free Open-Meteo data, offline cache.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div></div>
+<main class="wrap">
+  <header>
+    <div class="brand"><span class="logo">🌦️</span><div>
+      <h1>Naija Weather</h1><p>16 Nigerian cities · live forecast · rain &amp; heat advice</p>
+    </div></div>
+    <div class="tools">
+      <button id="unitBtn" class="pill" title="Switch °C / °F">°C</button>
+      <button id="refreshBtn" class="pill" title="Refresh forecast">↻ Refresh</button>
+    </div>
+  </header>
+
+  <div class="searchbar">
+    <input id="search" type="search" placeholder="Search city or state — e.g. Bauchi, Rivers…" aria-label="Search city or state">
+  </div>
+  <nav id="cities" class="cities" aria-label="Cities"></nav>
+
+  <p id="status" class="status" role="status"></p>
+
+  <section id="hero" class="card hero" hidden>
+    <div class="hero-main">
+      <div>
+        <h2 id="cityName"></h2>
+        <p id="updated" class="muted"></p>
+        <div class="bigtemp"><span id="temp"></span><span id="condIcon" class="cond-icon"></span></div>
+        <p id="cond" class="cond"></p>
+        <p id="hilo" class="muted"></p>
+      </div>
+      <ul id="advice" class="advice"></ul>
+    </div>
+    <div class="details" id="details"></div>
+  </section>
+
+  <section id="hourlyCard" class="card" hidden>
+    <h3>Next 24 hours</h3>
+    <div id="hourly" class="hourly"></div>
+  </section>
+
+  <section id="dailyCard" class="card" hidden>
+    <h3>7-day forecast</h3>
+    <div id="daily" class="daily"></div>
+  </section>
+
+  <section id="empty" class="card empty" hidden>
+    <div class="empty-icon">📡</div>
+    <h3>No forecast yet</h3>
+    <p id="emptyMsg">We could not reach the weather service. Check your connection and tap Refresh — your last forecast is kept on this device for offline use.</p>
+    <button id="retryBtn" class="primary">Try again</button>
+  </section>
+
+  <footer>
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (free, no key) ·
+    Times in Africa/Lagos · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
+  </footer>
+</main>
+<script src="weather-core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
