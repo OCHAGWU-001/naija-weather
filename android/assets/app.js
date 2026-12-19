@@ -179,6 +179,9 @@
         '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') + '</div></div>';
     }).join('');
     setStatus(note || '', warn);
+    if (window.NaijaNative && window.NaijaNative.setWidget) {
+      try { window.NaijaNative.setWidget(JSON.stringify(W.widgetSummary(f, unit))); } catch (e) {}
+    }
   }
 
   function setStatus(msg, warn) {
@@ -257,6 +260,10 @@
     saveSettings();
   });
 
+  if (window.NaijaNative && window.NaijaNative.enterFloating) {
+    var fb = $('floatBtn'); fb.hidden = false;
+    fb.addEventListener('click', function () { try { window.NaijaNative.enterFloating(); } catch (e) {} });
+  }
   $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
   $('retryBtn').addEventListener('click', load);

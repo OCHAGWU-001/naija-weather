@@ -282,12 +282,31 @@
         '. Source: GDACS. Follow local safety guidance.' };
   }
 
+  // Home-screen / desktop widget one-glance summary.
+  function widgetSummary(f, unit) {
+    var c = f.current, d = describe(c.code, c.isDay), today = f.daily[0];
+    return { place: f.city.name + ' LGA, ' + f.city.state,
+      temp: fmtTemp(c.temp, unit), icon: d.icon, label: d.label,
+      hilo: 'H ' + fmtTemp(today.max, unit) + ' \u00b7 L ' + fmtTemp(today.min, unit),
+      rain: today.rainChance == null ? '' : 'Rain ' + today.rainChance + '%',
+      lat: f.city.lat, lon: f.city.lon };
+  }
+  // Responsive layout mode for phones, split-screen/floating panes,
+  // tablets and foldable/flip devices (width in CSS px).
+  function layoutMode(width) {
+    if (width < 420) return 'compact';      // floating window / narrow split pane
+    if (width < 700) return 'phone';
+    if (width < 1100) return 'tablet';      // tablet portrait / foldable open
+    return 'wide';                          // tablet landscape / desktop
+  }
+
   var api = { CITIES: CITIES, describe: describe, isRainy: isRainy, toUnit: toUnit,
     fmtTemp: fmtTemp, buildUrl: buildUrl, parseForecast: parseForecast,
     compass: compass, uvLabel: uvLabel, advice: advice, searchCities: searchCities,
     placesData: placesData, allLgas: allLgas, lgasOf: lgasOf, searchPlaces: searchPlaces,
     buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts, morningSummary: morningSummary, nightSummary: nightSummary,
-    haversineKm: haversineKm, quakeAlert: quakeAlert, gdacsAlert: gdacsAlert };
+    haversineKm: haversineKm, quakeAlert: quakeAlert, gdacsAlert: gdacsAlert,
+    widgetSummary: widgetSummary, layoutMode: layoutMode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

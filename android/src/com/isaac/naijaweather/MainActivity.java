@@ -3,7 +3,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.app.PictureInPictureParams;
 import android.os.Bundle;
+import android.util.Rational;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -13,6 +15,19 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface public void setSettings(String json) {
             AlertEngine.saveSettings(MainActivity.this, json);
+        }
+        @JavascriptInterface public void setWidget(String json) {
+            WeatherWidgetProvider.saveSummary(MainActivity.this, json);
+        }
+        @JavascriptInterface public void enterFloating() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    try {
+                        enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(3, 4)).build());
+                    } catch (Exception ignored) { /* device without PiP: stays full screen */ }
+                }
+            });
         }
         @JavascriptInterface public void requestPermission() {
             runOnUiThread(() -> {

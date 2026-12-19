@@ -72,12 +72,12 @@ Open `index.html` in any browser (needs internet for the first live fetch).
 An Android build (WebView + native alert engine, INTERNET + notification
 permissions) lives in `android/`; build it with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). A ready APK is in
-`builds/naija-weather-v2.1.apk` (v2.1).
+`builds/naija-weather-v2.3.apk` (v2.3).
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 21 tests: 774 LGAs, per-state counts, search,
+node tests/test_core.js   # 27 tests: 774 LGAs, per-state counts, search,
                           # parsing, advice, alert thresholds, night summary, USGS/GDACS relevance
 ```
 
@@ -94,3 +94,33 @@ Tap a country/state/city/LGA and see its most recognisable monument or beautiful
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds
 (Dec 2026): vanilla JS, shared core logic, Node tests, Android APK.
+
+## 📱 Widget, split-screen, floating, tablets & foldables (v2.3)
+
+- **Android home-screen widget** — long-press your home screen → Widgets →
+  Naija Weather: current temperature, condition, H/L and rain chance for
+  your selected LGA, refreshed every 30 minutes from Open-Meteo (and
+  instantly whenever you open the app). Resizable; tap it to open the app.
+- **Split-screen / multi-window** — the app is fully resizeable, so it
+  works in Android split-screen alongside another app.
+- **Floating window** — tap the **⧉ Float** button in the app for a
+  picture-in-picture floating window you can drag anywhere (Android 8+;
+  on devices without PiP the app simply stays full-screen).
+- **Tablets & foldable/flip phones** — responsive layouts: compact mode
+  for narrow floating/split panes, wider multi-column layouts for tablet
+  portrait/landscape and foldables opened flat, and a short-screen mode
+  for flip phones half-open. Rotating or unfolding never loses your place.
+
+## 🪟 Windows version (v2.3)
+
+A real native Windows app — single `NaijaWeather.exe`, no install, just
+double-click (Windows 10/11, 64-bit). All 774 LGAs in a dropdown, current
+conditions + 7-day forecast, remembers your LGA, auto-refreshes every
+30 minutes. **Widget** button shrinks it to a small always-on-top desktop
+widget; **Hide to tray** minimises it to the system tray (click the tray
+icon to bring it back). Source in `windows/` (`main.c`, Win32 + WinINet);
+rebuild with `windows/build-windows.sh` (zig cc cross-build from Linux)
+or MinGW/MSVC on Windows. Note: the EXE is unsigned, so Windows SmartScreen
+may ask once — choose "More info → Run anyway".
+
+Built by **Isaac Ochagwu Ijachi** 🇳🇬
