@@ -1,0 +1,156 @@
+// Naija Weather core — pure logic shared by web UI, Android app and tests.
+// Data source: Open-Meteo (free, no API key) https://open-meteo.com
+(function (root) {
+  'use strict';
+
+  var CITIES = [
+    { name: 'Lagos', state: 'Lagos', lat: 6.5244, lon: 3.3792 },
+    { name: 'Abuja', state: 'FCT', lat: 9.0765, lon: 7.3986 },
+    { name: 'Bauchi', state: 'Bauchi', lat: 10.3103, lon: 9.8439 },
+    { name: 'Kano', state: 'Kano', lat: 12.0022, lon: 8.5920 },
+    { name: 'Port Harcourt', state: 'Rivers', lat: 5.0159, lon: 6.9746 },
+    { name: 'Ibadan', state: 'Oyo', lat: 7.3775, lon: 3.9470 },
+    { name: 'Enugu', state: 'Enugu', lat: 6.5244, lon: 7.5086 },
+    { name: 'Jos', state: 'Plateau', lat: 9.9285, lon: 8.8921 },
+    { name: 'Kaduna', state: 'Kaduna', lat: 10.5105, lon: 7.4165 },
+    { name: 'Benin City', state: 'Edo', lat: 6.3350, lon: 5.6037 },
+    { name: 'Maiduguri', state: 'Borno', lat: 11.8333, lon: 13.1500 },
+    { name: 'Calabar', state: 'Cross River', lat: 4.9757, lon: 8.3417 },
+    { name: 'Ilorin', state: 'Kwara', lat: 8.4799, lon: 4.5418 },
+    { name: 'Abeokuta', state: 'Ogun', lat: 7.1475, lon: 3.3619 },
+    { name: 'Warri', state: 'Delta', lat: 5.5167, lon: 5.7500 },
+    { name: 'Sokoto', state: 'Sokoto', lat: 13.0622, lon: 5.2339 }
+  ];
+
+  // WMO weather interpretation codes (Open-Meteo `weather_code`)
+  var CODES = {
+    0: ['Clear sky', '☀️', '🌙'], 1: ['Mainly clear', '🌤️', '🌙'],
+    2: ['Partly cloudy', '⛅', '☁️'], 3: ['Overcast', '☁️', '☁️'],
+    45: ['Fog', '🌫️', '🌫️'], 48: ['Rime fog', '🌫️', '🌫️'],
+    51: ['Light drizzle', '🌦️', '🌦️'], 53: ['Drizzle', '🌦️', '🌦️'],
+    55: ['Dense drizzle', '🌧️', '🌧️'], 56: ['Freezing drizzle', '🌧️', '🌧️'],
+    57: ['Freezing drizzle', '🌧️', '🌧️'], 61: ['Light rain', '🌦️', '🌧️'],
+    63: ['Rain', '🌧️', '🌧️'], 65: ['Heavy rain', '🌧️', '🌧️'],
+    66: ['Freezing rain', '🌧️', '🌧️'], 67: ['Freezing rain', '🌧️', '🌧️'],
+    71: ['Light snow', '🌨️', '🌨️'], 73: ['Snow', '🌨️', '🌨️'],
+    75: ['Heavy snow', '❄️', '❄️'], 77: ['Snow grains', '🌨️', '🌨️'],
+    80: ['Light showers', '🌦️', '🌧️'], 81: ['Showers', '🌧️', '🌧️'],
+    82: ['Violent showers', '⛈️', '⛈️'], 85: ['Snow showers', '🌨️', '🌨️'],
+    86: ['Snow showers', '🌨️', '🌨️'], 95: ['Thunderstorm', '⛈️', '⛈️'],
+    96: ['Thunderstorm, hail', '⛈️', '⛈️'], 99: ['Thunderstorm, hail', '⛈️', '⛈️']
+  };
+
+  function describe(code, isDay) {
+    var c = CODES[code] || ['Unknown', '🌡️', '🌡️'];
+    return { label: c[0], icon: isDay === 0 ? c[2] : c[1] };
+  }
+
+  function isRainy(code) { return code >= 51; }
+
+  function toUnit(celsius, unit) {
+    if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
+    return unit === 'F' ? celsius * 9 / 5 + 32 : celsius;
+  }
+  function fmtTemp(celsius, unit) {
+    var v = toUnit(celsius, unit);
+    return v === null ? '—' : Math.round(v) + '°' + (unit === 'F' ? 'F' : 'C');
+  }
+
+  function buildUrl(city) {
+    var q = [
+      'latitude=' + city.lat, 'longitude=' + city.lon,
+      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure',
+      'hourly=temperature_2m,weather_code,precipitation_probability,is_day',
+      'daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+      'timezone=Africa%2FLagos', 'forecast_days=7'
+    ];
+    return 'https://api.open-meteo.com/v1/forecast?' + q.join('&');
+  }
+
+  // Normalise an Open-Meteo payload into the shape the UI renders.
+  // Throws on an error payload so the UI can show its offline state.
+  function parseForecast(data, city) {
+    if (!data || data.error) {
+      throw new Error((data && data.reason) || 'Weather service error');
+    }
+    if (!data.current || !data.hourly || !data.daily) throw new Error('Incomplete forecast');
+    var nowIso = data.current.time; // local (Africa/Lagos) ISO, no offset
+    var hourly = [];
+    for (var i = 0; i < data.hourly.time.length && hourly.length < 24; i++) {
+      if (data.hourly.time[i] >= nowIso) {
+        hourly.push({
+          time: data.hourly.time[i],
+          temp: data.hourly.temperature_2m[i],
+          code: data.hourly.weather_code[i],
+          rainChance: data.hourly.precipitation_probability[i],
+          isDay: data.hourly.is_day ? data.hourly.is_day[i] : 1
+        });
+      }
+    }
+    var daily = data.daily.time.map(function (date, i) {
+      return {
+        date: date, code: data.daily.weather_code[i],
+        max: data.daily.temperature_2m_max[i], min: data.daily.temperature_2m_min[i],
+        rainChance: data.daily.precipitation_probability_max[i],
+        sunrise: data.daily.sunrise[i], sunset: data.daily.sunset[i],
+        uvMax: data.daily.uv_index_max ? data.daily.uv_index_max[i] : null
+      };
+    });
+    return {
+      city: city, fetchedAt: new Date().toISOString(),
+      current: {
+        time: data.current.time, temp: data.current.temperature_2m,
+        feelsLike: data.current.apparent_temperature,
+        humidity: data.current.relative_humidity_2m,
+        isDay: data.current.is_day, code: data.current.weather_code,
+        windKph: data.current.wind_speed_10m,
+        windDir: data.current.wind_direction_10m,
+        pressure: data.current.surface_pressure
+      },
+      hourly: hourly, daily: daily
+    };
+  }
+
+  function compass(deg) {
+    if (deg === null || deg === undefined || isNaN(deg)) return '—';
+    var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  }
+
+  function uvLabel(uv) {
+    if (uv === null || uv === undefined || isNaN(uv)) return '—';
+    if (uv < 3) return 'Low'; if (uv < 6) return 'Moderate';
+    if (uv < 8) return 'High'; if (uv < 11) return 'Very high';
+    return 'Extreme';
+  }
+
+  // Plain-language advice a Nigerian user actually needs before heading out.
+  function advice(f) {
+    var c = f.current, today = f.daily[0] || {}, tips = [];
+    if (c.code >= 95) tips.push('⛈️ Thunderstorm about — stay indoors if you can, avoid open fields and tall trees.');
+    else if (isRainy(c.code)) tips.push('☔ Rain is falling — carry an umbrella and expect slow traffic / flooded spots.');
+    else if ((today.rainChance || 0) >= 60) tips.push('☔ High chance of rain today (' + today.rainChance + '%) — pack an umbrella.');
+    else if ((today.rainChance || 0) >= 30) tips.push('🌦️ Some rain possible today (' + today.rainChance + '%) — an umbrella is a good idea.');
+    if (c.temp >= 35) tips.push('🥵 Serious heat — drink water often, rest in shade, avoid midday sun.');
+    else if (c.temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
+    if (c.temp <= 18) tips.push('🧥 Cool for Nigeria — a light jacket will help, especially on a bike.');
+    if ((today.uvMax || 0) >= 8) tips.push('🧴 UV is ' + uvLabel(today.uvMax).toLowerCase() + ' today — sunscreen, cap and shade between 11am–3pm.');
+    if (c.windKph >= 40) tips.push('💨 Strong wind (' + Math.round(c.windKph) + ' km/h) — secure loose items outdoors.');
+    if (!tips.length) tips.push('✅ Fine weather — good day to be out and about.');
+    return tips;
+  }
+
+  function searchCities(query) {
+    var q = (query || '').trim().toLowerCase();
+    if (!q) return CITIES.slice();
+    return CITIES.filter(function (c) {
+      return c.name.toLowerCase().indexOf(q) !== -1 || c.state.toLowerCase().indexOf(q) !== -1;
+    });
+  }
+
+  var api = { CITIES: CITIES, describe: describe, isRainy: isRainy, toUnit: toUnit,
+    fmtTemp: fmtTemp, buildUrl: buildUrl, parseForecast: parseForecast,
+    compass: compass, uvLabel: uvLabel, advice: advice, searchCities: searchCities };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.WeatherCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
