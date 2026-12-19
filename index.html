@@ -26,6 +26,7 @@
   <section class="card picker">
     <h3>📍 Pick your state, then your LGA</h3>
     <div id="states" class="states" aria-label="States"></div>
+    <div id="regionBanner"></div>
     <div id="lgaBox" hidden>
       <h4 id="lgaTitle"></h4>
       <div id="lgas" class="lgas" aria-label="Local government areas"></div>
@@ -36,6 +37,7 @@
   <p id="status" class="status" role="status"></p>
 
   <section id="hero" class="card hero" hidden>
+    <div id="heroBanner"></div>
     <div class="hero-main">
       <div>
         <h2 id="cityName"></h2>
@@ -80,11 +82,12 @@
 
   <footer>
     Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
-    Times in Africa/Lagos · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
+    Times in Africa/Lagos · Place photos: Wikipedia / Wikimedia Commons (free licences) · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>
 <script src="lga-data.js"></script>
 <script src="weather-core.js"></script>
+<script src="landmarks.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
