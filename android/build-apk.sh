@@ -8,7 +8,7 @@ APP="$HOME/workspace/github-apps/naija-weather/android"
 OUT="$APP/builds"; mkdir -p "$OUT" "$APP/obj" "$APP/gen"
 cd "$APP"
 "$BT/aapt2" compile --dir res -o obj/res.zip
-"$BT/aapt2" link -o obj/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 24 --target-sdk-version 34 --version-code 2 --version-name 2.0 obj/res.zip
+"$BT/aapt2" link -o obj/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 24 --target-sdk-version 34 --version-code 3 --version-name 2.1 obj/res.zip
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -cp "$AJAR" -d obj/classes src/com/isaac/naijaweather/*.java
 "$BT/d8" --lib "$AJAR" --output obj obj/classes/com/isaac/naijaweather/*.class
 cd obj && zip -q unsigned.apk classes.dex && cd ..
@@ -16,7 +16,7 @@ cd obj && zip -q unsigned.apk classes.dex && cd ..
 if [ ! -f debug.keystore ]; then
   "$JAVA_HOME/bin/keytool" -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Isaac Ochagwu Ijachi,O=Isaac,C=NG" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$OUT/naija-weather-v2.0.apk" obj/aligned.apk
-"$BT/apksigner" verify --verbose "$OUT/naija-weather-v2.0.apk"
-"$BT/aapt2" dump badging "$OUT/naija-weather-v2.0.apk" | head -5 || true
-ls -lh "$OUT/naija-weather-v2.0.apk"
+"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$OUT/naija-weather-v2.1.apk" obj/aligned.apk
+"$BT/apksigner" verify --verbose "$OUT/naija-weather-v2.1.apk"
+"$BT/aapt2" dump badging "$OUT/naija-weather-v2.1.apk" | head -5 || true
+ls -lh "$OUT/naija-weather-v2.1.apk"

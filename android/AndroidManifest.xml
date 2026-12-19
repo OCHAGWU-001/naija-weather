@@ -15,6 +15,7 @@
             <intent-filter>
                 <action android:name="com.isaac.naijaweather.SUNRISE"/>
                 <action android:name="com.isaac.naijaweather.CHECK"/>
+                <action android:name="com.isaac.naijaweather.NIGHT"/>
             </intent-filter>
         </receiver>
         <receiver android:name=".AlertReceiver" android:exported="true">

@@ -31,6 +31,13 @@ permission (Android 13+ asks at runtime). Toggles, per category:
 - **🌅 Sunrise “Good morning”** — at your LGA's local sunrise: today's
   temperature range, rain chance, sunrise time and how to prepare
   (umbrella / water / shade). Rescheduled daily from the real sunrise.
+- **🌙 “Good night” at 9pm** — every evening at 21:00 WAT: overnight low,
+  tomorrow's high and rain chance, with interactive preparation tips —
+  extreme cold: cover up properly, warm clothing/blanket, use a heater if
+  you have one; hot night: switch on the AC or a fan to cool off, light
+  clothing, hydrate; rain/storm: close windows, secure items, umbrella
+  ready for morning; plus dust/harmattan, humidity and wind tips.
+  Separate opt-in toggle, rescheduled daily.
 - **⚠️ Extreme weather** — checked about every 3 hours; notified only when a
   threshold is crossed: thunderstorm, heavy rain, extreme heat (38°C+ /
   feels 42°C+), very high humidity, dangerous wind (50 km/h+), extreme UV,
@@ -65,13 +72,13 @@ Open `index.html` in any browser (needs internet for the first live fetch).
 An Android build (WebView + native alert engine, INTERNET + notification
 permissions) lives in `android/`; build it with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). A ready APK is in
-`builds/naija-weather-v2.0.apk`.
+`builds/naija-weather-v2.1.apk` (v2.1).
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 17 tests: 774 LGAs, per-state counts, search,
-                          # parsing, advice, alert thresholds, USGS/GDACS relevance
+node tests/test_core.js   # 21 tests: 774 LGAs, per-state counts, search,
+                          # parsing, advice, alert thresholds, night summary, USGS/GDACS relevance
 ```
 
 ## Roadmap

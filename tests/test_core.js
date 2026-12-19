@@ -125,4 +125,47 @@ t('GDACS storm/volcano relevance: near or Orange/Red only', () => {
   assert.strictEqual(W.gdacsAlert({ type: 'FL', title: 'flood', country: 'Z', lat: 7, lon: 4, alertLevel: 'Red' }, lagos), null);
 });
 
+t('night summary: extreme cold -> cover up + heater', () => {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  f.hourly = [{ time: '2026-12-19T22:00', temp: 2, code: 0, rainChance: 0, isDay: 0 },
+              { time: '2026-12-20T03:00', temp: -1, code: 0, rainChance: 0, isDay: 0 }];
+  f.current.temp = 4; f.current.code = 0; f.current.humidity = 50; f.current.windKph = 5;
+  f.daily[1].code = 0; f.daily[1].rainChance = 0;
+  const m = W.nightSummary(f);
+  assert.ok(/Good night/.test(m.title));
+  assert.ok(/cover up properly/i.test(m.body)); assert.ok(/heater/i.test(m.body));
+  assert.ok(/-1°C/.test(m.body));
+});
+t('night summary: hot night -> AC or fan', () => {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  f.hourly = [{ time: '2026-12-19T22:00', temp: 30, code: 0, rainChance: 0, isDay: 0 },
+              { time: '2026-12-20T03:00', temp: 28, code: 0, rainChance: 0, isDay: 0 }];
+  f.current.temp = 33; f.current.code = 0; f.current.humidity = 55; f.current.windKph = 5;
+  f.daily[1].code = 0; f.daily[1].rainChance = 0;
+  const m = W.nightSummary(f);
+  assert.ok(/Hot night/.test(m.body)); assert.ok(/AC or a fan/.test(m.body));
+});
+t('night summary: rain/storm overnight -> windows + umbrella', () => {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  f.hourly = [{ time: '2026-12-19T22:00', temp: 24, code: 95, rainChance: 90, isDay: 0 }];
+  f.current.temp = 25; f.current.code = 95; f.current.humidity = 80; f.current.windKph = 20;
+  const m = W.nightSummary(f);
+  assert.ok(/Thunderstorm tonight/.test(m.body));
+  const g = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  g.hourly = [{ time: '2026-12-19T23:00', temp: 23, code: 63, rainChance: 80, isDay: 0 }];
+  g.current.temp = 24; g.current.code = 63; g.current.humidity = 70; g.current.windKph = 8;
+  g.daily[1].code = 63;
+  const m2 = W.nightSummary(g);
+  assert.ok(/close windows/i.test(m2.body)); assert.ok(/umbrella/i.test(m2.body));
+});
+t('night summary: calm night + dust/humidity tips', () => {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  f.hourly = [{ time: '2026-12-19T22:00', temp: 22, code: 0, rainChance: 0, isDay: 0 }];
+  f.current.temp = 24; f.current.code = 0; f.current.humidity = 50; f.current.windKph = 5;
+  f.daily[1].code = 0; f.daily[1].rainChance = 0;
+  assert.ok(/calm, comfortable/.test(W.nightSummary(f).body));
+  assert.ok(/Dusty air/.test(W.nightSummary(f, { dust: 300 }).body));
+  f.current.humidity = 95; f.current.temp = 29;
+  assert.ok(/Humid night/.test(W.nightSummary(f).body));
+});
 console.log(`\n${n} tests passed`);
