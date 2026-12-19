@@ -211,4 +211,18 @@ t('unknown LGA falls back to labelled region then signboard', () => {
   const w = LM.signboard({ name: 'Smalltown', country: 'France' });
   assert.strictEqual(w.main, 'SMALLTOWN');
 });
+t('widget summary for home-screen/desktop widget', () => {
+  const f = W.parseForecast(fixture, W.allLgas().find(l => l.name === 'Ikeja'));
+  const s = W.widgetSummary(f, 'C');
+  assert.ok(s.place.includes('Ikeja')); assert.ok(/\u00b0C/.test(s.temp));
+  assert.ok(s.icon && s.label && s.hilo.includes('H '));
+  assert.strictEqual(typeof s.lat, 'number');
+});
+t('responsive layout modes: floating/phone/tablet/wide', () => {
+  assert.strictEqual(W.layoutMode(320), 'compact');
+  assert.strictEqual(W.layoutMode(412), 'compact');
+  assert.strictEqual(W.layoutMode(600), 'phone');
+  assert.strictEqual(W.layoutMode(800), 'tablet');   // foldable open / tablet
+  assert.strictEqual(W.layoutMode(1280), 'wide');    // tablet landscape / Windows
+});
 console.log(`\n${n} tests passed`);

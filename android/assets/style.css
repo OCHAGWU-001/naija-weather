@@ -119,3 +119,21 @@ border-top:4px dashed #ffd94d}
 .sign-note{text-align:center;color:var(--muted);font-size:12px;font-weight:650;margin-top:7px}
 .lga.has-thumb{display:inline-flex;align-items:center;gap:8px;padding-left:8px}
 .lga .thumb{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:0 0 auto}
+
+/* v2.3 responsive: floating/split panes, phones, tablets, foldables, desktop */
+.wrap{max-width:1240px}
+@media(max-width:419px){ /* floating window / narrow split-screen pane */
+  .wrap{padding:12px 10px 24px}.logo{font-size:30px}h1{font-size:24px}
+  .brand p{display:none}.card{padding:14px;border-radius:14px}
+  .bigtemp{font-size:56px}.hero h2{font-size:21px}.landmark img{height:110px}
+  .details{grid-template-columns:repeat(2,1fr)}.day{grid-template-columns:1fr .4fr 1fr}
+  .day .rain{display:none}.pill{padding:8px 11px}}
+@media(min-width:700px) and (max-width:1099px){ /* tablet portrait / foldable open */
+  .wrap{padding:30px 26px 44px}.details{grid-template-columns:repeat(3,1fr)}
+  .landmark img{height:300px}.states{flex-wrap:wrap;overflow-x:visible}}
+@media(min-width:1100px){ /* tablet landscape / foldable wide / Windows */
+  .wrap{padding:34px 30px 48px}.details{grid-template-columns:repeat(6,1fr)}
+  .landmark img{height:340px}.states{flex-wrap:wrap;overflow-x:visible}
+  .hero-main{grid-template-columns:1.2fr .8fr}}
+@media(max-height:420px){ /* flip/foldable half-open, short floating pane */
+  .landmark img{height:90px}.bigtemp{font-size:52px}.wrap{padding-top:12px}}
