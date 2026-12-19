@@ -70,4 +70,59 @@ t('city search by name and state', () => {
   assert.strictEqual(W.searchCities('').length, 16);
   assert.strictEqual(W.searchCities('zzzz').length, 0);
 });
+
+t('all 774 LGAs, 37 states incl FCT', () => {
+  assert.strictEqual(W.placesData().length, 37);
+  assert.strictEqual(W.allLgas().length, 774);
+  W.allLgas().forEach(l => {
+    assert.ok(l.lat > 4 && l.lat < 14, l.name + ' lat');
+    assert.ok(l.lon > 2 && l.lon < 15, l.name + ' lon');
+  });
+});
+t('per-state LGA counts: Lagos 20, Kano 44, FCT 6, Benue 23', () => {
+  assert.strictEqual(W.lgasOf('Lagos').length, 20);
+  assert.strictEqual(W.lgasOf('Kano').length, 44);
+  assert.strictEqual(W.lgasOf('Federal Capital Territory').length, 6);
+  assert.strictEqual(W.lgasOf('Benue').length, 23);
+  assert.ok(W.lgasOf('Benue').some(l => l.name === 'Makurdi'));
+});
+t('LGA search by name and state', () => {
+  assert.ok(W.searchPlaces('ikeja').some(l => l.state === 'Lagos'));
+  assert.ok(W.searchPlaces('makurdi').some(l => l.state === 'Benue'));
+  assert.strictEqual(W.searchPlaces('').length, 0);
+  assert.strictEqual(W.searchPlaces('zzzz').length, 0);
+});
+t('extreme alerts only when thresholds crossed', () => {
+  const calm = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  calm.current.code = 0; calm.current.temp = 28; calm.current.feelsLike = 30;
+  calm.current.humidity = 60; calm.current.windKph = 10; calm.daily[0].uvMax = 5;
+  assert.strictEqual(W.extremeAlerts(calm, { dust: 10, pm10: 20 }).length, 0);
+  const wild = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  wild.current.code = 95; wild.current.temp = 39; wild.current.feelsLike = 44;
+  wild.current.humidity = 95; wild.current.windKph = 60; wild.daily[0].uvMax = 12;
+  const types = W.extremeAlerts(wild, { dust: 300 }).map(a => a.type);
+  ['thunderstorm','heat','humidity','wind','uv','dust'].forEach(x => assert.ok(types.includes(x), x));
+});
+t('morning summary has greeting, range, sunrise, prep', () => {
+  const m = W.morningSummary(W.parseForecast(fixture, W.CITIES[0]));
+  assert.ok(/Good morning/.test(m.title));
+  assert.ok(/06:35/.test(m.body)); assert.ok(/umbrella/i.test(m.body));
+});
+t('earthquake relevance: near or M7+ only', () => {
+  const lagos = { name: 'Ikeja', lat: 6.61, lon: 3.34 };
+  const near = { id: 'x1', properties: { mag: 5.0, place: 'near' }, geometry: { coordinates: [3.5, 6.8] } };
+  const farSmall = { id: 'x2', properties: { mag: 5.0, place: 'far' }, geometry: { coordinates: [140, 35] } };
+  const farBig = { id: 'x3', properties: { mag: 7.2, place: 'far' }, geometry: { coordinates: [140, 35] } };
+  assert.ok(W.quakeAlert(near, lagos));
+  assert.strictEqual(W.quakeAlert(farSmall, lagos), null);
+  assert.ok(W.quakeAlert(farBig, lagos));
+});
+t('GDACS storm/volcano relevance: near or Orange/Red only', () => {
+  const lagos = { name: 'Ikeja', lat: 6.61, lon: 3.34 };
+  assert.ok(W.gdacsAlert({ type: 'TC', title: 'storm', country: 'X', lat: 7, lon: 4, alertLevel: 'Green' }, lagos));
+  assert.strictEqual(W.gdacsAlert({ type: 'TC', title: 'storm', country: 'X', lat: 20, lon: -60, alertLevel: 'Green' }, lagos), null);
+  assert.ok(W.gdacsAlert({ type: 'VO', title: 'volcano', country: 'Y', lat: 0, lon: 110, alertLevel: 'Red' }, lagos));
+  assert.strictEqual(W.gdacsAlert({ type: 'FL', title: 'flood', country: 'Z', lat: 7, lon: 4, alertLevel: 'Red' }, lagos), null);
+});
+
 console.log(`\n${n} tests passed`);
