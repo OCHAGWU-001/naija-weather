@@ -87,5 +87,10 @@ node tests/test_core.js   # 21 tests: 774 LGAs, per-state counts, search,
 - Geocoding search for any Nigerian town (Open-Meteo geocoding API)
 - Rain-start alerts from hourly nowcast
 
+
+## Landmark photos 📸
+
+Tap a country/state/city/LGA and see its most recognisable monument or beautiful place as a hero banner, with thumbnails in the lists. Images come from **Wikipedia / Wikimedia Commons** (free licences, no key), curated for major places (Eiffel Tower, Zuma Rock, Lekki-Ikoyi Bridge, Makurdi's River Benue bridges…). Where no free photo exists, the app shows a generated **“Welcome to …” signboard graphic** instead of a wrong or copyrighted photo. Attribution + article link appear on every photo; image URLs are cached for offline use.
+
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds
 (Dec 2026): vanilla JS, shared core logic, Node tests, Android APK.
