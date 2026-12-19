@@ -1,51 +1,84 @@
 # Naija Weather 🌦️🇳🇬
 
-Live weather for **16 Nigerian cities** — Lagos, Abuja, Bauchi, Kano, Port
-Harcourt, Ibadan, Enugu, Jos, Kaduna, Benin City, Maiduguri, Calabar, Ilorin,
-Abeokuta, Warri and Sokoto — with plain-language rain, heat and UV advice
-before you head out.
+Live weather for **every one of Nigeria's 774 local government areas (LGAs)** —
+tap your state, then tap your LGA — with plain-language rain, heat and UV
+advice before you head out. Different LGAs in the same state can have
+different weather, so the forecast follows your exact LGA, not just the
+state capital.
 
 ![Naija Weather UI preview](screenshot.png)
 
 ## Features
 
+- **All 774 LGAs** — 36 states + FCT, grouped by state (Lagos 20, Kano 44,
+  FCT 6…), plus search across every LGA/state. The LGA list is bundled, so
+  picking your area works offline.
 - **Current conditions** — temperature, feels-like, humidity, wind (speed +
   compass direction), pressure, UV index, sunrise/sunset
 - **Next 24 hours** — hourly temperature, condition icon and rain chance
 - **7-day forecast** — daily high/low with temperature range bars and rain chance
 - **Advice engine** — umbrella, heat, UV, wind and thunderstorm tips in plain
   language (e.g. “High chance of rain today (70%) — pack an umbrella”)
-- **Search** by city or state; **°C / °F** toggle, remembered on device
-- **Day/night theme** follows the city's actual day/night state
-- **Offline cache** — the last forecast for each city is kept on the device and
+- **°C / °F** toggle, remembered on device; day/night theme follows your LGA
+- **Offline cache** — the last forecast for each LGA is kept on the device and
   shown (clearly labelled) when the network or API is unavailable
+
+## 🔔 Notifications (opt-in only)
+
+Nothing is sent unless you turn it on in the app and allow notification
+permission (Android 13+ asks at runtime). Toggles, per category:
+
+- **🌅 Sunrise “Good morning”** — at your LGA's local sunrise: today's
+  temperature range, rain chance, sunrise time and how to prepare
+  (umbrella / water / shade). Rescheduled daily from the real sunrise.
+- **⚠️ Extreme weather** — checked about every 3 hours; notified only when a
+  threshold is crossed: thunderstorm, heavy rain, extreme heat (38°C+ /
+  feels 42°C+), very high humidity, dangerous wind (50 km/h+), extreme UV,
+  heavy dust/harmattan or poor air (Open-Meteo air quality). Deduped per
+  day/type, so no spam.
+- **🌍 Earthquakes** — USGS free feed; alerted when a quake is within
+  1,000 km of your LGA or a major M7+ anywhere.
+- **🌀🌋 Hurricanes/typhoons & volcanoes** — GDACS free feed; alerted when a
+  tropical cyclone or volcano event is within 1,500 km or rated
+  Orange/Red — for users living in countries with those risks.
+
+Honest limits: alerts depend on the free Open-Meteo, USGS and GDACS feeds,
+your connection and Android battery rules (checks are inexact, ~3-hourly).
+They support, and never replace, official local warnings. The web version
+offers the same settings with the browser Notification API where supported;
+background alerts are an Android-app feature.
 
 ## Data
 
-[Open-Meteo](https://open-meteo.com) — free, **no API key**, times in
-Africa/Lagos (WAT). WMO weather codes are mapped to labels/icons in
-`weather-core.js`, shared by the web UI, the Android app and the tests.
+- Weather + air quality: [Open-Meteo](https://open-meteo.com) — free, **no
+  API key**, times in Africa/Lagos (WAT)
+- Earthquakes: [USGS](https://earthquake.usgs.gov/earthquakes/feed/) GeoJSON feed
+- Storms/volcanoes: [GDACS](https://www.gdacs.org) RSS feed
+- LGA names/coordinates: [temikeezy/nigeria-geojson-data](https://github.com/temikeezy/nigeria-geojson-data)
+  (MIT). Each LGA's forecast point is the median of its ward coordinates in
+  that dataset — close to the LGA centre, not a surveyed HQ point.
 
 ## Run it
 
 Open `index.html` in any browser (needs internet for the first live fetch).
 
-An Android build (WebView wrapper, same app, INTERNET permission) lives in
-`android/`; build it with `android/build-apk.sh` (needs JDK 17 + Android SDK
-build-tools 34). A ready APK is in `builds/naija-weather-v1.0.apk`.
+An Android build (WebView + native alert engine, INTERNET + notification
+permissions) lives in `android/`; build it with `android/build-apk.sh`
+(needs JDK 17 + Android SDK build-tools 34). A ready APK is in
+`builds/naija-weather-v2.0.apk`.
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 10 tests: cities, WMO codes, units, parsing, advice, search
+node tests/test_core.js   # 17 tests: 774 LGAs, per-state counts, search,
+                          # parsing, advice, alert thresholds, USGS/GDACS relevance
 ```
 
 ## Roadmap
 
+- Favourite LGAs + home-screen widget
 - Geocoding search for any Nigerian town (Open-Meteo geocoding API)
-- Favourite cities + home-screen widget
-- Rain alerts / notifications in the Android build
-- Harmattan dust (air quality) indicator for northern cities
+- Rain-start alerts from hourly nowcast
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds
 (Dec 2026): vanilla JS, shared core logic, Node tests, Android APK.

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Naija Weather 🇳🇬 — Nigerian cities forecast</title>
-<meta name="description" content="Live weather for 16 Nigerian cities: current conditions, hourly and 7-day forecast, rain and heat advice. Free Open-Meteo data, offline cache.">
+<title>Naija Weather 🇳🇬 — every Nigerian LGA forecast</title>
+<meta name="description" content="Live weather for all 774 Nigerian LGAs: tap your state, pick your LGA. Hourly and 7-day forecast, sunrise and extreme-weather alerts. Free Open-Meteo data, offline cache.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
 <main class="wrap">
   <header>
     <div class="brand"><span class="logo">🌦️</span><div>
-      <h1>Naija Weather</h1><p>16 Nigerian cities · live forecast · rain &amp; heat advice</p>
+      <h1>Naija Weather</h1><p>All 774 LGAs · live forecast · sunrise &amp; safety alerts</p>
     </div></div>
     <div class="tools">
       <button id="unitBtn" class="pill" title="Switch °C / °F">°C</button>
@@ -21,9 +21,17 @@
   </header>
 
   <div class="searchbar">
-    <input id="search" type="search" placeholder="Search city or state — e.g. Bauchi, Rivers…" aria-label="Search city or state">
+    <input id="search" type="search" placeholder="Search your LGA or state — e.g. Ikeja, Makurdi, Kano…" aria-label="Search LGA or state">
   </div>
-  <nav id="cities" class="cities" aria-label="Cities"></nav>
+  <section class="card picker">
+    <h3>📍 Pick your state, then your LGA</h3>
+    <div id="states" class="states" aria-label="States"></div>
+    <div id="lgaBox" hidden>
+      <h4 id="lgaTitle"></h4>
+      <div id="lgas" class="lgas" aria-label="Local government areas"></div>
+    </div>
+    <div id="searchResults" class="lgas" aria-label="Search results"></div>
+  </section>
 
   <p id="status" class="status" role="status"></p>
 
@@ -58,11 +66,23 @@
     <button id="retryBtn" class="primary">Try again</button>
   </section>
 
+  <section class="card settings">
+    <h3>🔔 Notifications <small class="muted">(opt-in — off unless you enable)</small></h3>
+    <label class="toggle"><input type="checkbox" id="setMorning"> 🌅 Sunrise “Good morning” — today’s weather + how to prepare</label>
+    <label class="toggle"><input type="checkbox" id="setExtreme"> ⚠️ Extreme weather here — heat, heavy rain, thunderstorm, dust/harmattan, humidity, wind, UV</label>
+    <label class="toggle"><input type="checkbox" id="setQuake"> 🌍 Earthquakes near me or major (M7+) — USGS feed</label>
+    <label class="toggle"><input type="checkbox" id="setStorm"> 🌀🌋 Hurricanes/typhoons &amp; volcano alerts near me or major — GDACS feed</label>
+    <button id="enableBtn" class="primary">Enable notifications</button>
+    <p id="setStatus" class="muted"></p>
+    <p class="muted small">Alerts depend on the free Open-Meteo, USGS and GDACS feeds and your connection; they support, not replace, official local warnings.</p>
+  </section>
+
   <footer>
-    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (free, no key) ·
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
     Times in Africa/Lagos · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>
+<script src="lga-data.js"></script>
 <script src="weather-core.js"></script>
 <script src="app.js"></script>
 </body>

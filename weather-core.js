@@ -148,9 +148,99 @@
     });
   }
 
+
+  // ---- Places: every state + LGA (data in lga-data.js) ----
+  function placesData() {
+    if (typeof NaijaPlaces !== 'undefined') return NaijaPlaces.STATES;
+    if (root.NaijaPlaces) return root.NaijaPlaces.STATES;
+    try { return require('./lga-data.js').STATES; } catch (e) { return []; }
+  }
+  function allLgas() {
+    var out = [];
+    placesData().forEach(function (s) {
+      s.lgas.forEach(function (l) {
+        out.push({ name: l[0], state: s.state, lat: l[1], lon: l[2], lga: true });
+      });
+    });
+    return out;
+  }
+  function lgasOf(state) {
+    return allLgas().filter(function (l) { return l.state === state; });
+  }
+  function searchPlaces(query, limit) {
+    var q = (query || '').trim().toLowerCase();
+    if (!q) return [];
+    return allLgas().filter(function (l) {
+      return l.name.toLowerCase().indexOf(q) !== -1 || l.state.toLowerCase().indexOf(q) !== -1;
+    }).slice(0, limit || 40);
+  }
+
+  // ---- Alerts (opt-in notifications) ----
+  function buildAirUrl(place) {
+    return 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + place.lat +
+      '&longitude=' + place.lon + '&current=pm10,dust&timezone=Africa%2FLagos';
+  }
+  // Returns [{type,title,body}] only when a threshold is truly crossed.
+  function extremeAlerts(f, air) {
+    var c = f.current, today = f.daily[0] || {}, out = [], where = f.city.name;
+    if (c.code >= 95) out.push({ type: 'thunderstorm', title: '⛈️ Thunderstorm in ' + where, body: 'Thunderstorm now. Stay indoors if you can, avoid open fields and tall trees.' });
+    else if (c.code >= 65 || c.code === 82) out.push({ type: 'heavy-rain', title: '🌧️ Heavy rain in ' + where, body: 'Heavy rain now — expect flooding on low roads and slow traffic.' });
+    if (c.temp >= 38 || (c.feelsLike || 0) >= 42) out.push({ type: 'heat', title: '🥵 Extreme heat in ' + where, body: Math.round(c.temp) + '°C (feels ' + Math.round(c.feelsLike) + '°C). Drink water often, rest in shade.' });
+    if (c.humidity !== null && c.humidity >= 92 && c.temp >= 30) out.push({ type: 'humidity', title: '💦 Very humid in ' + where, body: 'Humidity ' + Math.round(c.humidity) + '% at ' + Math.round(c.temp) + '°C — take it easy outdoors, stay hydrated.' });
+    if (c.windKph >= 50) out.push({ type: 'wind', title: '💨 Dangerous wind in ' + where, body: Math.round(c.windKph) + ' km/h wind — secure loose items, be careful on the road.' });
+    if ((today.uvMax || 0) >= 11) out.push({ type: 'uv', title: '☀️ Extreme UV in ' + where, body: 'UV index ' + today.uvMax.toFixed(1) + ' today — sunscreen, cap and shade 11am–3pm.' });
+    if (air && air.dust !== null && air.dust !== undefined && air.dust >= 150) out.push({ type: 'dust', title: '🌫️ Heavy dust in ' + where, body: 'Dust level ' + Math.round(air.dust) + ' µg/m³ (harmattan) — mask up, protect eyes, drive slowly.' });
+    else if (air && air.pm10 !== null && air.pm10 !== undefined && air.pm10 >= 250) out.push({ type: 'dust', title: '🌫️ Poor air in ' + where, body: 'PM10 ' + Math.round(air.pm10) + ' µg/m³ — limit long outdoor exercise.' });
+    return out;
+  }
+  function morningSummary(f) {
+    var c = f.current, today = f.daily[0] || {}, d = describe(today.code, 1);
+    var prep = advice(f).slice(0, 2).join(' ');
+    return {
+      title: '🌅 Good morning, ' + f.city.name + '!',
+      body: d.icon + ' ' + d.label + ' today, ' + fmtTemp(today.min, 'C') + '–' + fmtTemp(today.max, 'C') +
+        ', rain chance ' + (today.rainChance == null ? '—' : today.rainChance + '%') +
+        '. Sunrise ' + (today.sunrise ? today.sunrise.slice(11, 16) : '—') + '. ' + prep
+    };
+  }
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    var R = 6371, p = Math.PI / 180;
+    var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
+      Math.cos(lat1 * p) * Math.cos(lat2 * p) *
+      Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  // USGS GeoJSON feature -> alert or null. Near (<=1000km) or major (M7+).
+  function quakeAlert(feature, place) {
+    var pr = feature.properties || {}, g = (feature.geometry || {}).coordinates || [];
+    if (pr.mag === null || pr.mag === undefined || g.length < 2) return null;
+    var dist = haversineKm(place.lat, place.lon, g[1], g[0]);
+    if (dist > 1000 && pr.mag < 7) return null;
+    return { type: 'earthquake', id: feature.id || pr.code || pr.place,
+      title: '🌍 Earthquake M' + pr.mag.toFixed(1) + ' — ' + pr.place,
+      body: Math.round(dist) + ' km from ' + place.name + '. Source: USGS. Follow local safety guidance.' };
+  }
+  // GDACS event {type:'TC'|'VO',title,country,lat,lon,alertLevel} -> alert or null.
+  function gdacsAlert(ev, place) {
+    if (ev.type !== 'TC' && ev.type !== 'VO') return null;
+    var dist = (ev.lat === null || ev.lat === undefined) ? null
+      : haversineKm(place.lat, place.lon, ev.lat, ev.lon);
+    var major = ev.alertLevel === 'Orange' || ev.alertLevel === 'Red';
+    if (!major && (dist === null || dist > 1500)) return null;
+    var icon = ev.type === 'TC' ? '🌀' : '🌋';
+    var kind = ev.type === 'TC' ? 'Tropical storm / hurricane' : 'Volcano';
+    return { type: ev.type === 'TC' ? 'storm' : 'volcano', id: ev.id || ev.title,
+      title: icon + ' ' + kind + ' alert — ' + (ev.country || ''),
+      body: ev.title + (dist === null ? '' : ' (' + Math.round(dist) + ' km from ' + place.name + ')') +
+        '. Source: GDACS. Follow local safety guidance.' };
+  }
+
   var api = { CITIES: CITIES, describe: describe, isRainy: isRainy, toUnit: toUnit,
     fmtTemp: fmtTemp, buildUrl: buildUrl, parseForecast: parseForecast,
-    compass: compass, uvLabel: uvLabel, advice: advice, searchCities: searchCities };
+    compass: compass, uvLabel: uvLabel, advice: advice, searchCities: searchCities,
+    placesData: placesData, allLgas: allLgas, lgasOf: lgasOf, searchPlaces: searchPlaces,
+    buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts, morningSummary: morningSummary,
+    haversineKm: haversineKm, quakeAlert: quakeAlert, gdacsAlert: gdacsAlert };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,16 +1,19 @@
-// Naija Weather UI — live Open-Meteo fetch with offline cache.
+// Naija Weather UI v2 — every LGA, live Open-Meteo fetch, offline cache, opt-in alerts.
 (function () {
   'use strict';
   var W = window.WeatherCore;
   var $ = function (id) { return document.getElementById(id); };
   var unit = localStorage.getItem('nw-unit') || 'C';
-  var cityName = localStorage.getItem('nw-city') || 'Lagos';
+  var place = null;
+  try { place = JSON.parse(localStorage.getItem('nw-place') || 'null'); } catch (e) { place = null; }
+  if (!place || !place.name) place = W.lgasOf('Lagos').filter(function (l) { return l.name === 'Ikeja'; })[0] || W.allLgas()[0];
+  var openState = place.state;
   var forecast = null;
+  var settings = { morning: false, extreme: false, quake: false, storm: false };
+  try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('nw-settings') || '{}')); } catch (e) { /* keep defaults */ }
 
-  function city() {
-    return W.CITIES.filter(function (c) { return c.name === cityName; })[0] || W.CITIES[0];
-  }
-  function cacheKey(c) { return 'nw-cache-' + c.name; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function cacheKey(c) { return 'nw-cache-' + c.state + '-' + c.name; }
   function timeOf(iso) { return iso ? iso.slice(11, 16) : '—'; }
   function dayName(dateIso, idx) {
     if (idx === 0) return 'Today';
@@ -21,17 +24,51 @@
     return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
   }
 
-  function renderCities() {
-    var list = W.searchCities($('search').value);
-    $('cities').innerHTML = list.map(function (c) {
-      return '<button class="chip' + (c.name === cityName ? ' active' : '') +
-        '" data-city="' + c.name + '">' + c.name + '<small>' + c.state + '</small></button>';
-    }).join('') || '<span class="muted">No city matches — try “Lagos” or “Bauchi”.</span>';
-    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+  function selectPlace(p) {
+    place = p; openState = p.state;
+    localStorage.setItem('nw-place', JSON.stringify(p));
+    renderPicker(); syncNative(); load();
+  }
+
+  function renderPicker() {
+    $('states').innerHTML = W.placesData().map(function (s) {
+      return '<button class="chip' + (s.state === openState ? ' active' : '') + '" data-state="' + esc(s.state) + '">' +
+        esc(s.state) + '<small>' + s.lgas.length + ' LGAs</small></button>';
+    }).join('');
+    Array.prototype.forEach.call($('states').querySelectorAll('.chip'), function (el) {
+      el.addEventListener('click', function () { openState = el.getAttribute('data-state'); renderPicker(); });
+    });
+    var lgas = W.lgasOf(openState);
+    $('lgaBox').hidden = false;
+    $('lgaTitle').textContent = openState + ' — ' + lgas.length + ' LGAs, tap yours:';
+    $('lgas').innerHTML = lgas.map(function (l) {
+      var active = place.name === l.name && place.state === l.state;
+      return '<button class="lga' + (active ? ' active' : '') + '" data-name="' + esc(l.name) + '">' + esc(l.name) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call($('lgas').querySelectorAll('.lga'), function (el) {
       el.addEventListener('click', function () {
-        cityName = el.getAttribute('data-city');
-        localStorage.setItem('nw-city', cityName);
-        renderCities(); load();
+        var p = lgas.filter(function (l) { return l.name === el.getAttribute('data-name'); })[0];
+        if (p) selectPlace(p);
+      });
+    });
+    renderSearch();
+  }
+
+  function renderSearch() {
+    var q = $('search').value;
+    var box = $('searchResults');
+    if (!q.trim()) { box.innerHTML = ''; return; }
+    var hits = W.searchPlaces(q, 40);
+    box.innerHTML = hits.length ? hits.map(function (l) {
+      return '<button class="lga" data-name="' + esc(l.name) + '" data-state="' + esc(l.state) + '">' +
+        esc(l.name) + ' <small>' + esc(l.state) + '</small></button>';
+    }).join('') : '<span class="muted">No LGA matches — try “Ikeja” or “Makurdi”.</span>';
+    Array.prototype.forEach.call(box.querySelectorAll('.lga'), function (el) {
+      el.addEventListener('click', function () {
+        var p = W.lgasOf(el.getAttribute('data-state')).filter(function (l) {
+          return l.name === el.getAttribute('data-name');
+        })[0];
+        if (p) { $('search').value = ''; selectPlace(p); }
       });
     });
   }
@@ -42,14 +79,14 @@
     document.body.classList.toggle('night', c.isDay === 0);
     $('hero').hidden = $('hourlyCard').hidden = $('dailyCard').hidden = false;
     $('empty').hidden = true;
-    $('cityName').textContent = f.city.name + ', ' + f.city.state + ' 🇳🇬';
+    $('cityName').textContent = f.city.name + ' LGA, ' + f.city.state + ' 🇳🇬';
     $('updated').textContent = 'Updated ' + timeOf(c.time) + ' WAT · ' + dateLabel(c.time.slice(0, 10));
     $('temp').textContent = W.fmtTemp(c.temp, unit);
     $('condIcon').textContent = d.icon;
     $('cond').textContent = d.label + ' · feels like ' + W.fmtTemp(c.feelsLike, unit);
     $('hilo').textContent = 'H ' + W.fmtTemp(today.max, unit) + ' · L ' + W.fmtTemp(today.min, unit) +
       ' · Rain chance ' + (today.rainChance == null ? '—' : today.rainChance + '%');
-    $('advice').innerHTML = W.advice(f).map(function (a) { return '<li>' + a + '</li>'; }).join('');
+    $('advice').innerHTML = W.advice(f).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('');
     var details = [
       ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%'],
       ['💨 Wind', Math.round(c.windKph) + ' km/h ' + W.compass(c.windDir)],
@@ -90,12 +127,13 @@
   }
 
   function load() {
-    var c = city();
-    setStatus('Fetching live weather for ' + c.name + '…');
+    var c = place;
+    setStatus('Fetching live weather for ' + c.name + ' LGA, ' + c.state + '…');
     fetch(W.buildUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
       var f = W.parseForecast(data, c);
       try { localStorage.setItem(cacheKey(c), JSON.stringify(f)); } catch (e) { /* storage full */ }
-      render(f, '✅ Live forecast for ' + c.name + ' (Open-Meteo).');
+      render(f, '✅ Live forecast for ' + c.name + ' LGA (Open-Meteo).');
+      syncNative();
     }).catch(function (err) {
       var cached = null;
       try { cached = JSON.parse(localStorage.getItem(cacheKey(c)) || 'null'); } catch (e) { cached = null; }
@@ -113,7 +151,48 @@
     });
   }
 
-  $('search').addEventListener('input', renderCities);
+  // ---- Notification settings (opt-in) ----
+  function syncNative() {
+    var payload = JSON.stringify({ settings: settings, place: place });
+    if (window.NaijaNative && window.NaijaNative.setSettings) {
+      try { window.NaijaNative.setSettings(payload); } catch (e) { /* bridge absent */ }
+    }
+  }
+  function saveSettings() {
+    localStorage.setItem('nw-settings', JSON.stringify(settings));
+    syncNative();
+    var on = Object.keys(settings).filter(function (k) { return settings[k]; });
+    $('setStatus').textContent = on.length
+      ? 'On: ' + on.join(', ') + ' for ' + place.name + ' LGA. Tap “Enable notifications” once to allow permission.'
+      : 'All notifications off.';
+  }
+  [['setMorning', 'morning'], ['setExtreme', 'extreme'], ['setQuake', 'quake'], ['setStorm', 'storm']]
+    .forEach(function (pair) {
+      var el = $(pair[0]);
+      el.checked = !!settings[pair[1]];
+      el.addEventListener('change', function () { settings[pair[1]] = el.checked; saveSettings(); });
+    });
+  $('enableBtn').addEventListener('click', function () {
+    if (window.NaijaNative && window.NaijaNative.requestPermission) {
+      window.NaijaNative.requestPermission();
+      $('setStatus').textContent = 'Permission requested — allow notifications so alerts can reach you.';
+    } else if ('Notification' in window) {
+      Notification.requestPermission().then(function (p) {
+        $('setStatus').textContent = p === 'granted'
+          ? '✅ Notifications allowed in this browser. In the Android app they also work in the background.'
+          : 'Notifications not allowed (' + p + ') — enable them in browser/app settings to get alerts.';
+        if (p === 'granted' && forecast && settings.morning) {
+          var m = W.morningSummary(forecast);
+          new Notification(m.title, { body: m.body });
+        }
+      });
+    } else {
+      $('setStatus').textContent = 'This browser does not support notifications — use the Android app for background alerts.';
+    }
+    saveSettings();
+  });
+
+  $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
   $('retryBtn').addEventListener('click', load);
   $('unitBtn').textContent = '°' + unit;
@@ -124,6 +203,7 @@
     if (forecast) render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
   });
 
-  renderCities();
+  renderPicker();
+  saveSettings();
   load();
 })();
