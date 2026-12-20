@@ -1,8 +1,10 @@
-// Naija Weather for Windows — native Win32 app, single .exe, no install.
-// Built by Isaac Ochagwu Ijachi. Weather: Open-Meteo (free, no key).
-// Features: all 774 Nigerian LGAs, current + 7-day forecast, desktop
-// widget mode (small always-on-top window), system-tray minimise,
-// auto-refresh every 30 minutes, remembers your LGA.
+// Naija Weather for Windows v2.4 — native Win32 app, single .exe, no install.
+// Built by Isaac Ochagwu Ijachi. Weather: Open-Meteo (free, no key,
+// CC BY 4.0) + MET Norway api.met.no second-source check (free, no key,
+// CC BY 4.0) + Open-Meteo air quality.
+// Features: all 774 Nigerian LGAs, current + 7-day forecast, two-source
+// temperature check, desktop widget mode (small always-on-top window),
+// system-tray minimise, auto-refresh every 30 minutes, remembers your LGA.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wininet.h>
@@ -11,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 #include "lgas.h"
 
 #define ID_COMBO 101
@@ -60,6 +63,41 @@ static int arrAfter(const char *json, const char *key, double *out, int n) {
     }
     return i;
 }
+// Fetch a URL into buf (NUL-terminated). Returns byte length, 0 on failure.
+// The User-Agent identifies the app, as MET Norway's terms require.
+static size_t fetchUrl(const char *url, char *buf, size_t cap) {
+    HINTERNET net = InternetOpenA(
+        "NaijaWeather/2.4 (Windows; github.com/OCHAGWU-001/naija-weather)",
+        INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+    HINTERNET req = net ? InternetOpenUrlA(net, url, NULL, 0,
+                        INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0) : NULL;
+    size_t len = 0;
+    if (req) {
+        DWORD got;
+        while (len < cap - 4096 && InternetReadFile(req, buf + len, 4096, &got) && got)
+            len += got;
+        InternetCloseHandle(req);
+    }
+    if (net) InternetCloseHandle(net);
+    buf[len] = 0;
+    return len;
+}
+// Moon phase estimate (synodic cycle from the 6 Jan 2000 new moon).
+static const char *moonName(int *illumPct) {
+    static const char *names[] = {"New moon", "Waxing crescent", "First quarter",
+        "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter",
+        "Waning crescent"};
+    double age = fmod(((double)time(NULL) - 947182440.0) / 86400.0, 29.53058867);
+    if (age < 0) age += 29.53058867;
+    *illumPct = (int)((1 - cos(2 * 3.14159265358979 * age / 29.53058867)) / 2 * 100 + 0.5);
+    return names[((int)(age / 29.53058867 * 8 + 0.5)) % 8];
+}
+static const char *aqiLabel(double aqi) {
+    if (aqi <= 50) return "Good"; if (aqi <= 100) return "Moderate";
+    if (aqi <= 150) return "Unhealthy for sensitive groups";
+    if (aqi <= 200) return "Unhealthy"; if (aqi <= 300) return "Very unhealthy";
+    return "Hazardous";
+}
 static void saveSel(void) {
     HKEY k;
     if (RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\NaijaWeather", 0, NULL, 0,
@@ -88,23 +126,28 @@ static DWORD WINAPI fetchThread(LPVOID arg) {
     snprintf(url, sizeof(url),
         "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
         "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,"
-        "wind_speed_10m,wind_direction_10m,surface_pressure"
+        "wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure"
+        "&hourly=dew_point_2m,visibility,uv_index"
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-        "precipitation_probability_max,sunrise,sunset,uv_index_max"
+        "precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,"
+        "wind_gusts_10m_max"
         "&timezone=Africa%%2FLagos&forecast_days=7",
         LGAS[sel].lat, LGAS[sel].lon);
-    char *buf = malloc(1 << 18); size_t len = 0;
-    HINTERNET net = InternetOpenA("NaijaWeather/2.3 (Windows)", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
-    HINTERNET req = net ? InternetOpenUrlA(net, url, NULL, 0,
-                        INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0) : NULL;
-    if (req) {
-        DWORD got;
-        while (len < (1 << 18) - 4096 && InternetReadFile(req, buf + len, 4096, &got) && got)
-            len += got;
-        InternetCloseHandle(req);
-    }
-    if (net) InternetCloseHandle(net);
-    buf[len] = 0;
+    char *buf = malloc(1 << 18);
+    size_t len = fetchUrl(url, buf, 1 << 18);
+    // Second source (MET Norway) + air quality: independent, optional.
+    // If either fails the app keeps working on Open-Meteo alone.
+    char metUrl[256], airUrl[320];
+    snprintf(metUrl, sizeof(metUrl),
+        "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f",
+        LGAS[sel].lat, LGAS[sel].lon);
+    snprintf(airUrl, sizeof(airUrl),
+        "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f"
+        "&longitude=%.4f&current=pm10,pm2_5,dust,us_aqi&timezone=Africa%%2FLagos",
+        LGAS[sel].lat, LGAS[sel].lon);
+    char *metBuf = malloc(1 << 18), *airBuf = malloc(1 << 15);
+    size_t metLen = fetchUrl(metUrl, metBuf, 1 << 18);
+    size_t airLen = fetchUrl(airUrl, airBuf, 1 << 15);
 
     char out[8192];
     if (len < 50 || !strstr(buf, "\"current\"")) {
@@ -118,32 +161,87 @@ static DWORD WINAPI fetchThread(LPVOID arg) {
         double feels = numAfter(cur, "\"apparent_temperature\"", temp);
         double hum = numAfter(cur, "\"relative_humidity_2m\"", 0);
         double wind = numAfter(cur, "\"wind_speed_10m\"", 0);
+        double gust = numAfter(cur, "\"wind_gusts_10m\"", -999);
         double pres = numAfter(cur, "\"surface_pressure\"", 0);
         int code = (int)numAfter(cur, "\"weather_code\"", 0);
-        double mx[7], mn[7], rain[7], dc[7], uv[7];
+        double mx[7], mn[7], rain[7], dc[7], uv[7], rainMm[7], gustMax[7];
         arrAfter(buf, "\"temperature_2m_max\"", mx, 7);
         arrAfter(buf, "\"temperature_2m_min\"", mn, 7);
         arrAfter(buf, "\"precipitation_probability_max\"", rain, 7);
+        arrAfter(buf, "\"precipitation_sum\"", rainMm, 7);
         arrAfter(buf, "\"weather_code\":[", dc, 7);
         arrAfter(buf, "\"uv_index_max\"", uv, 7);
+        arrAfter(buf, "\"wind_gusts_10m_max\"", gustMax, 7);
+        // Dew point / visibility / UV are hourly: take the current WAT hour.
+        time_t nowT = time(NULL) + 3600; // WAT = UTC+1
+        int watHour = gmtime(&nowT)->tm_hour;
+        double dew[24], vis[24], uvH[24];
+        int nDew = arrAfter(buf, "\"dew_point_2m\"", dew, 24);
+        int nVis = arrAfter(buf, "\"visibility\"", vis, 24);
+        int nUv = arrAfter(buf, "\"uv_index\":[", uvH, 24);
+        // MET Norway: first timeseries entry is the current hour (UTC).
+        double metTemp = -999; char metTime[32] = "";
+        if (metLen > 50) {
+            const char *ts = strstr(metBuf, "\"timeseries\"");
+            if (ts) {
+                metTemp = numAfter(ts, "\"air_temperature\"", -999);
+                const char *tp = strstr(ts, "\"time\":\"");
+                if (tp) snprintf(metTime, sizeof(metTime), "%.16s", tp + 8);
+            }
+        }
+        double aqi = -999, pm25 = -999;
+        if (airLen > 50 && strstr(airBuf, "\"us_aqi\"")) {
+            aqi = numAfter(airBuf, "\"us_aqi\"", -999);
+            pm25 = numAfter(airBuf, "\"pm2_5\"", -999);
+        }
+        int moonIllum; const char *moon = moonName(&moonIllum);
         snprintf(curTemp, sizeof(curTemp), "%.0f\xC2\xB0""C", temp);
         snprintf(curPlace, sizeof(curPlace), "%s LGA", LGAS[sel].name);
         snprintf(curCond, sizeof(curCond), "%s - H %.0f\xC2\xB0  L %.0f\xC2\xB0  Rain %.0f%%",
                  labelFor(code), mx[0], mn[0], rain[0] < -100 ? 0 : rain[0]);
         int o = snprintf(out, sizeof(out),
             "%s LGA\r\n\r\n%.0f\xC2\xB0""C  %s (feels like %.0f\xC2\xB0""C)\r\n"
-            "Today: H %.0f\xC2\xB0  L %.0f\xC2\xB0  Rain chance %.0f%%  UV max %.1f\r\n"
-            "Humidity %.0f%%   Wind %.0f km/h   Pressure %.0f hPa\r\n\r\n7-day forecast:\r\n",
+            "Today: H %.0f\xC2\xB0  L %.0f\xC2\xB0  Rain chance %.0f%% (%.1f mm)  UV max %.1f\r\n"
+            "Humidity %.0f%%   Wind %.0f km/h (gusts %.0f)   Pressure %.0f hPa\r\n",
             LGAS[sel].name, temp, labelFor(code), feels, mx[0], mn[0],
-            rain[0] < -100 ? 0 : rain[0], uv[0], hum, wind, pres);
+            rain[0] < -100 ? 0 : rain[0], rainMm[0] < -100 ? 0 : rainMm[0],
+            uv[0], hum, wind, gust < -100 ? wind : gust, pres);
+        if (nDew > watHour && nVis > watHour && nUv > watHour)
+            o += snprintf(out + o, sizeof(out) - o,
+                "Dew point %.0f\xC2\xB0""C   Visibility %.1f km   UV now %.1f\r\n",
+                dew[watHour], vis[watHour] / 1000.0, uvH[watHour]);
+        if (aqi > -100)
+            o += snprintf(out + o, sizeof(out) - o,
+                "Air quality: US AQI %.0f (%s)\r\n", aqi, aqiLabel(aqi));
+        if (pm25 > -100)
+            o += snprintf(out + o, sizeof(out) - o, "PM2.5 %.0f ug/m3\r\n", pm25);
+        o += snprintf(out + o, sizeof(out) - o,
+            "Moon: %s, %d%% lit (estimate)\r\n\r\n"
+            "Two-source temperature check:\r\n"
+            "  Open-Meteo: %.1f\xC2\xB0""C\r\n",
+            moon, moonIllum, temp);
+        if (metTemp > -100)
+            o += snprintf(out + o, sizeof(out) - o,
+                "  MET Norway: %.1f\xC2\xB0""C (for %s UTC)\r\n"
+                "  Difference: %+.1f\xC2\xB0""C (MET Norway minus Open-Meteo)\r\n"
+                "  Average of both sources: %.1f\xC2\xB0""C\r\n",
+                metTemp, metTime, metTemp - temp, (temp + metTemp) / 2);
+        else
+            o += snprintf(out + o, sizeof(out) - o,
+                "  MET Norway: second source unavailable - showing Open-Meteo only\r\n");
+        o += snprintf(out + o, sizeof(out) - o, "\r\n7-day forecast:\r\n");
         static const char *days[] = {"Today   ", "Tomorrow", "Day 3   ", "Day 4   ",
                                      "Day 5   ", "Day 6   ", "Day 7   "};
         for (int i = 0; i < 7; i++)
-            o += snprintf(out + o, sizeof(out) - o, "  %s  H %.0f\xC2\xB0  L %.0f\xC2\xB0  %-15s Rain %.0f%%\r\n",
+            o += snprintf(out + o, sizeof(out) - o,
+                          "  %s  H %.0f\xC2\xB0  L %.0f\xC2\xB0  %-15s Rain %.0f%% %.1fmm Gusts %.0f\r\n",
                           days[i], mx[i], mn[i], labelFor((int)dc[i]),
-                          rain[i] < -100 ? 0 : rain[i]);
+                          rain[i] < -100 ? 0 : rain[i],
+                          rainMm[i] < -100 ? 0 : rainMm[i],
+                          gustMax[i] < -100 ? 0 : gustMax[i]);
         snprintf(out + o, sizeof(out) - o,
-            "\r\nData: Open-Meteo (free) - times in Africa/Lagos (WAT)\r\n"
+            "\r\nData: Open-Meteo + weather data from MET Norway (both free, CC BY 4.0)\r\n"
+            "Times in Africa/Lagos (WAT) unless marked UTC.\r\n"
             "Widget button = small always-on-top desktop widget. Tray button hides to system tray.\r\n"
             "Built by Isaac Ochagwu Ijachi");
     }
@@ -156,7 +254,7 @@ static DWORD WINAPI fetchThread(LPVOID arg) {
     SetWindowTextW(hText, wout);
     SetWindowTextW(hBig, wbig);
     SetWindowTextW(hSub, wsub);
-    free(buf);
+    free(buf); free(metBuf); free(airBuf);
     return 0;
 }
 static void refresh(void) { CreateThread(NULL, 0, fetchThread, NULL, 0, NULL); }

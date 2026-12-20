@@ -225,4 +225,112 @@ t('responsive layout modes: floating/phone/tablet/wide', () => {
   assert.strictEqual(W.layoutMode(800), 'tablet');   // foldable open / tablet
   assert.strictEqual(W.layoutMode(1280), 'wide');    // tablet landscape / Windows
 });
+// ---- v2.4: MET Norway second source + extra features ----
+const metFixture = { properties: { meta: { updated_at: '2026-12-20T09:16:44Z' },
+  timeseries: [
+    { time: '2026-12-20T10:00:00Z', data: { instant: { details: { air_temperature: 31.0, relative_humidity: 45.6, air_pressure_at_sea_level: 1013.2, wind_speed: 0.6, wind_from_direction: 153.6 } }, next_1_hours: { summary: { symbol_code: 'clearsky_day' } } } },
+    { time: '2026-12-20T11:00:00Z', data: { instant: { details: { air_temperature: 32.5, relative_humidity: 39.4, air_pressure_at_sea_level: 1012.4, wind_speed: 1.2, wind_from_direction: 158.9 } }, next_1_hours: { summary: { symbol_code: 'clearsky_day' } } } }
+  ] } };
+t('MET Norway url: compact endpoint, 4dp coords, no key', () => {
+  const u = W.buildMetUrl({ lat: 6.60181, lon: 3.35149 });
+  assert.strictEqual(u, 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=6.6018&lon=3.3515');
+  assert.ok(!/apikey|api_key/i.test(u));
+});
+t('parseMetForecast picks entry closest to now, converts wind m/s->km/h', () => {
+  const m = W.parseMetForecast(metFixture, '2026-12-20T10:20:00Z');
+  assert.strictEqual(m.temp, 31.0); assert.strictEqual(m.source, 'MET Norway');
+  assert.strictEqual(m.updatedAt, '2026-12-20T09:16:44Z');
+  assert.ok(Math.abs(m.windKph - 2.16) < 0.01);
+  // 10:34 is closer to the 11:00 entry (26 min) than 10:00 (34 min)
+  assert.strictEqual(W.parseMetForecast(metFixture, '2026-12-20T10:34:00Z').temp, 32.5);
+});
+t('parseMetForecast throws on malformed payload (graceful failure path)', () => {
+  assert.throws(() => W.parseMetForecast({}, Date.now()), /MET Norway/);
+  assert.throws(() => W.parseMetForecast({ properties: { timeseries: [{ time: '2026-12-20T10:00:00Z', data: { instant: { details: {} } } }] } }), /no temperature/);
+  assert.throws(() => W.parseMetForecast(null), /MET Norway/);
+});
+t('compareTemps: difference, average, and unavailable second source', () => {
+  const c = W.compareTemps(32.7, 31.0);
+  assert.strictEqual(c.available, true);
+  assert.ok(Math.abs(c.diff - (-1.7)) < 1e-9);
+  assert.ok(Math.abs(c.absDiff - 1.7) < 1e-9);
+  assert.ok(Math.abs(c.average - 31.85) < 1e-9);
+  const down = W.compareTemps(32.7, null); // app works on Open-Meteo alone
+  assert.strictEqual(down.available, false);
+  assert.strictEqual(down.average, 32.7); assert.strictEqual(down.diff, null);
+  assert.strictEqual(W.compareTemps(null, 31).average, null);
+  assert.strictEqual(W.fmtTempDiff(-1.7, 'C'), '-1.7°C');
+  assert.strictEqual(W.fmtTempDiff(2, 'F'), '+3.6°F'); // gap conversion, no +32
+  assert.strictEqual(W.fmtTemp1(32.7, 'C'), '32.7°C');
+});
+t('extended Open-Meteo fields: gusts, dew point, visibility, UV, precip mm', () => {
+  const rich = JSON.parse(JSON.stringify(fixture));
+  rich.current.wind_gusts_10m = 15.1;
+  rich.hourly.precipitation = [0, 0.2, 4.5];
+  rich.hourly.dew_point_2m = [20, 21.5, 22];
+  rich.hourly.visibility = [17000, 16540, 8000];
+  rich.hourly.wind_gusts_10m = [9, 15.1, 30];
+  rich.hourly.uv_index = [5, 7.2, 6];
+  rich.daily.precipitation_sum = [4.7, 0];
+  rich.daily.wind_gusts_10m_max = [31, 27];
+  const f = W.parseForecast(rich, W.CITIES[0]);
+  assert.strictEqual(f.current.gustKph, 15.1);
+  assert.strictEqual(f.current.dewPoint, 21.5);      // current hour 11:00
+  assert.strictEqual(f.current.visibilityM, 16540);
+  assert.strictEqual(f.current.uv, 7.2);
+  assert.strictEqual(f.hourly[1].precipMm, 4.5);
+  assert.strictEqual(f.daily[0].precipMm, 4.7);
+  assert.strictEqual(f.daily[0].gustMaxKph, 31);
+  const old = W.parseForecast(fixture, W.CITIES[0]); // old cache still parses
+  assert.strictEqual(old.current.dewPoint, null);
+  assert.strictEqual(old.daily[0].precipMm, null);
+  const u = W.buildUrl(W.CITIES[0]);
+  ['wind_gusts_10m', 'dew_point_2m', 'visibility', 'uv_index', 'precipitation_sum']
+    .forEach(k => assert.ok(u.includes(k), k));
+});
+t('air quality parse + AQI labels, null on bad payload', () => {
+  const air = W.parseAir({ current: { time: '2026-12-20T11:00', us_aqi: 243, european_aqi: 106, pm2_5: 153.7, pm10: 292.4, dust: 263 } });
+  assert.strictEqual(air.usAqi, 243); assert.strictEqual(air.pm25, 153.7);
+  assert.strictEqual(W.aqiLabel(243), 'Very unhealthy');
+  assert.strictEqual(W.aqiLabel(40), 'Good'); assert.strictEqual(W.aqiLabel(80), 'Moderate');
+  assert.strictEqual(W.aqiLabel(400), 'Hazardous'); assert.strictEqual(W.aqiLabel(null), '—');
+  assert.strictEqual(W.parseAir({}), null); assert.strictEqual(W.parseAir(null), null);
+});
+t('rain outlook totals mm, max chance, first wet hour', () => {
+  const hourly = [
+    { time: '2026-12-20T12:00', precipMm: 0, rainChance: 10 },
+    { time: '2026-12-20T13:00', precipMm: 0.2, rainChance: 60 },
+    { time: '2026-12-20T14:00', precipMm: 4.5, rainChance: 90 },
+    { time: '2026-12-20T15:00', precipMm: null, rainChance: null }];
+  const r = W.rainOutlook(hourly, 12);
+  assert.strictEqual(r.totalMm, 4.7); assert.strictEqual(r.maxChance, 90);
+  assert.strictEqual(r.wetHours, 2); assert.strictEqual(r.firstWetTime, '2026-12-20T13:00');
+  assert.strictEqual(W.rainOutlook([], 12).totalMm, null);
+});
+t('moon phase estimate + daylight length', () => {
+  const newMoon = W.moonPhase(new Date('2000-01-06T18:14:00Z'));
+  assert.strictEqual(newMoon.name, 'New moon'); assert.ok(newMoon.illumination <= 2);
+  const full = W.moonPhase(new Date('2000-01-21T04:40:00Z')); // ~14.4d later
+  assert.ok(full.illumination >= 95); assert.strictEqual(full.estimate, true);
+  assert.strictEqual(W.daylightLabel('2026-12-20T06:51', '2026-12-20T18:36'), '11h 45m');
+  assert.strictEqual(W.daylightLabel(null, null), null);
+});
+t('favourites toggle, dedupe, cap', () => {
+  const ikeja = { name: 'Ikeja', state: 'Lagos', lat: 6.6, lon: 3.35 };
+  let favs = W.toggleFavourite([], ikeja);
+  assert.ok(W.isFavourite(favs, ikeja));
+  favs = W.toggleFavourite(favs, ikeja);
+  assert.strictEqual(favs.length, 0);
+  for (let i = 0; i < 12; i++) favs = W.toggleFavourite(favs, { name: 'LGA' + i, state: 'S', lat: 6, lon: 3 });
+  assert.strictEqual(favs.length, 8);
+  assert.strictEqual(favs[0].name, 'LGA11'); // newest first
+});
+t('hourly temperature graph points scale to min/max', () => {
+  const g = W.tempGraphPoints([{ temp: 24 }, { temp: 30 }, { temp: 27 }], 300, 100, 10);
+  assert.strictEqual(g.min, 24); assert.strictEqual(g.max, 30);
+  const pts = g.points.split(' ');
+  assert.strictEqual(pts.length, 3);
+  assert.strictEqual(pts[0], '10.0,90.0'); assert.strictEqual(pts[1], '150.0,10.0');
+  assert.strictEqual(W.tempGraphPoints([{ temp: 24 }], 300, 100, 10), null);
+});
 console.log(`\n${n} tests passed`);

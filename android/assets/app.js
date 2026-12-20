@@ -1,4 +1,5 @@
-// Naija Weather UI v2 — every LGA, live Open-Meteo fetch, offline cache, opt-in alerts.
+// Naija Weather UI v2.4 — every LGA, live Open-Meteo fetch + MET Norway
+// second-source check, air quality, favourites, offline cache, opt-in alerts.
 (function () {
   'use strict';
   var W = window.WeatherCore;
@@ -9,6 +10,14 @@
   if (!place || !place.name) place = W.lgasOf('Lagos').filter(function (l) { return l.name === 'Ikeja'; })[0] || W.allLgas()[0];
   var openState = place.state;
   var forecast = null;
+  // Second source (MET Norway) + air quality load independently: if either
+  // fails, the app keeps working on Open-Meteo alone.
+  var second = { status: 'loading', data: null };
+  var air = { status: 'loading', data: null };
+  var loadSeq = 0;
+  var favourites = [];
+  try { favourites = JSON.parse(localStorage.getItem('nw-favourites') || '[]'); } catch (e) { favourites = []; }
+  if (!Array.isArray(favourites)) favourites = [];
   var settings = { morning: false, night: false, extreme: false, quake: false, storm: false };
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('nw-settings') || '{}')); } catch (e) { /* keep defaults */ }
 
@@ -81,6 +90,63 @@
   function dateLabel(dateIso) {
     return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
   }
+  // MET Norway times are UTC ISO; show them in WAT (UTC+1) like the rest.
+  function watTime(isoZ) {
+    if (!isoZ) return '—';
+    var d = new Date(isoZ);
+    if (isNaN(d)) return '—';
+    return ('0' + ((d.getUTCHours() + 1) % 24)).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2);
+  }
+
+  function renderFavourites() {
+    var bar = $('favBar');
+    bar.hidden = !favourites.length;
+    $('favChips').innerHTML = favourites.map(function (p) {
+      var active = place.name === p.name && place.state === p.state;
+      return '<button class="lga' + (active ? ' active' : '') + '" data-name="' + esc(p.name) +
+        '" data-state="' + esc(p.state) + '">⭐ ' + esc(p.name) + ' <small>' + esc(p.state) + '</small></button>';
+    }).join('');
+    Array.prototype.forEach.call($('favChips').querySelectorAll('.lga'), function (el) {
+      el.addEventListener('click', function () {
+        var p = W.lgasOf(el.getAttribute('data-state')).filter(function (l) {
+          return l.name === el.getAttribute('data-name');
+        })[0];
+        if (p) selectPlace(p);
+      });
+    });
+    var btn = $('favBtn');
+    if (btn) btn.textContent = W.isFavourite(favourites, place) ? '★ Saved favourite' : '☆ Save favourite';
+  }
+
+  // Two-source panel: Open-Meteo vs MET Norway, difference + average.
+  function renderSourceCheck(f) {
+    var el = $('sourceCheck'); if (!el) return;
+    var openCell = '<div class="src"><div class="k">Open-Meteo</div><div class="v">' +
+      W.fmtTemp1(f.current.temp, unit) + '</div><div class="s">' + timeOf(f.current.time) + ' WAT</div></div>';
+    if (second.status === 'loading') {
+      el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
+        '<div class="src"><div class="k">MET Norway</div><div class="v">…</div><div class="s">checking second source</div></div></div>';
+      return;
+    }
+    if (second.status !== 'ok' || !second.data) {
+      el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
+        '<div class="src"><div class="k">MET Norway</div><div class="v">—</div>' +
+        '<div class="s">second source unavailable — showing Open-Meteo only</div></div></div>';
+      return;
+    }
+    var cmp = W.compareTemps(f.current.temp, second.data.temp);
+    var verdict = cmp.absDiff <= 1 ? '✅ Sources agree closely'
+      : cmp.absDiff <= 2.5 ? 'ℹ️ Small difference between sources — normal for forecast models'
+      : '⚠️ Sources differ a lot — treat the average as a guide';
+    el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
+      '<div class="src"><div class="k">MET Norway</div><div class="v">' + W.fmtTemp1(second.data.temp, unit) +
+      '</div><div class="s">' + watTime(second.data.time) + ' WAT · model updated ' + watTime(second.data.updatedAt) + ' WAT</div></div>' +
+      '<div class="src"><div class="k">Difference</div><div class="v">' + W.fmtTempDiff(cmp.diff, unit) +
+      '</div><div class="s">MET Norway minus Open-Meteo</div></div>' +
+      '<div class="src avg"><div class="k">Average</div><div class="v">' + W.fmtTemp1(cmp.average, unit) +
+      '</div><div class="s">of both sources</div></div></div>' +
+      '<p class="srcnote">' + verdict + '. Different models, slightly different numbers — neither is a live thermometer.</p>';
+  }
 
   function selectPlace(p) {
     place = p; openState = p.state;
@@ -111,6 +177,7 @@
       el.addEventListener('click', function () { if (lp) selectPlace(lp); });
     });
     addThumbs($('lgas'), thumbItems);
+    renderFavourites();
     renderSearch();
   }
 
@@ -147,23 +214,60 @@
     $('hilo').textContent = 'H ' + W.fmtTemp(today.max, unit) + ' · L ' + W.fmtTemp(today.min, unit) +
       ' · Rain chance ' + (today.rainChance == null ? '—' : today.rainChance + '%');
     $('advice').innerHTML = W.advice(f).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('');
+    renderSourceCheck(f);
+    renderFavourites();
+    var moon = W.moonPhase(new Date());
+    var daylight = W.daylightLabel(today.sunrise, today.sunset);
+    var airVal = air.status === 'ok' && air.data && air.data.usAqi != null
+      ? air.data.usAqi + ' · ' + W.aqiLabel(air.data.usAqi)
+      : (air.status === 'loading' ? '…' : '—');
+    var airSub = air.status === 'ok' && air.data
+      ? 'US AQI' + (air.data.pm25 != null ? ' · PM2.5 ' + Math.round(air.data.pm25) + ' µg/m³' : '') +
+        (air.data.dust != null && air.data.dust >= 50 ? ' · dust ' + Math.round(air.data.dust) + ' µg/m³' : '')
+      : (air.status === 'loading' ? 'checking…' : 'air quality unavailable');
     var details = [
-      ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%'],
-      ['💨 Wind', Math.round(c.windKph) + ' km/h ' + W.compass(c.windDir)],
-      ['🌡️ Pressure', c.pressure == null ? '—' : Math.round(c.pressure) + ' hPa'],
-      ['☀️ UV max', today.uvMax == null ? '—' : today.uvMax.toFixed(1) + ' ' + W.uvLabel(today.uvMax)],
-      ['🌅 Sunrise', timeOf(today.sunrise)],
-      ['🌇 Sunset', timeOf(today.sunset)]
+      ['🤒 Feels like', W.fmtTemp(c.feelsLike, unit), 'apparent temperature'],
+      ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%',
+        c.dewPoint == null ? '' : 'dew point ' + W.fmtTemp(c.dewPoint, unit)],
+      ['💨 Wind', Math.round(c.windKph) + ' km/h ' + W.compass(c.windDir),
+        c.gustKph == null ? '' : 'gusts ' + Math.round(c.gustKph) + ' km/h'],
+      ['🌡️ Pressure', c.pressure == null ? '—' : Math.round(c.pressure) + ' hPa', ''],
+      ['👁️ Visibility', c.visibilityM == null ? '—' : (c.visibilityM / 1000).toFixed(1) + ' km', ''],
+      ['☀️ UV index', c.uv == null ? '—' : c.uv.toFixed(1) + ' ' + W.uvLabel(c.uv),
+        today.uvMax == null ? '' : 'max today ' + today.uvMax.toFixed(1)],
+      ['😷 Air quality', airVal, airSub],
+      ['🌅 Sunrise', timeOf(today.sunrise), daylight ? 'daylight ' + daylight : ''],
+      ['🌇 Sunset', timeOf(today.sunset), ''],
+      [moon.icon + ' Moon', moon.name, moon.illumination + '% lit (estimate)']
     ];
     $('details').innerHTML = details.map(function (x) {
-      return '<div class="detail"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>';
+      return '<div class="detail"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div>' +
+        (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
     }).join('');
+    // Hourly temperature graph (SVG) + rain outlook line.
+    var graph = W.tempGraphPoints(f.hourly, 720, 120, 14);
+    $('tempGraph').innerHTML = graph
+      ? '<svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Temperature next 24 hours, ' +
+        W.fmtTemp(graph.min, unit) + ' to ' + W.fmtTemp(graph.max, unit) + '">' +
+        '<polyline points="' + graph.points + '" fill="none" stroke="#f5a623" stroke-width="3" stroke-linejoin="round"/></svg>' +
+        '<div class="graphlabels"><span>Now ' + W.fmtTemp(f.hourly[0].temp, unit) + '</span><span>High ' +
+        W.fmtTemp(graph.max, unit) + ' · Low ' + W.fmtTemp(graph.min, unit) + '</span><span>+24h ' +
+        W.fmtTemp(f.hourly[f.hourly.length - 1].temp, unit) + '</span></div>'
+      : '';
+    var outlook = W.rainOutlook(f.hourly, 12);
+    $('rainOutlook').textContent = '🌧️ Rain outlook (next 12h): ' +
+      (outlook.totalMm == null ? 'amount unavailable' : outlook.totalMm.toFixed(1) + ' mm expected') +
+      (outlook.maxChance == null ? '' : ' · max rain chance ' + outlook.maxChance + '%') +
+      (outlook.firstWetTime ? ' · first likely rain around ' + timeOf(outlook.firstWetTime) + ' WAT'
+        : ' · no rain likely');
     $('hourly').innerHTML = f.hourly.map(function (h, i) {
       var hd = W.describe(h.code, h.isDay);
       return '<div class="hour"><div class="t">' + (i === 0 ? 'Now' : timeOf(h.time)) +
         '</div><div class="i" title="' + hd.label + '">' + hd.icon + '</div><div class="temp">' +
         W.fmtTemp(h.temp, unit) + '</div><div class="rain">💧 ' +
-        (h.rainChance == null ? '—' : h.rainChance + '%') + '</div></div>';
+        (h.rainChance == null ? '—' : h.rainChance + '%') +
+        (h.precipMm != null && h.precipMm >= 0.1 ? '<br>' + h.precipMm.toFixed(1) + ' mm' : '') +
+        '</div></div>';
     }).join('');
     var lo = Math.min.apply(null, f.daily.map(function (x) { return x.min; }));
     var hi = Math.max.apply(null, f.daily.map(function (x) { return x.max; }));
@@ -176,7 +280,10 @@
         ' · ' + xd.label + '</small></div><div class="i">' + xd.icon + '</div>' +
         '<div class="range"><span>' + W.fmtTemp(x.min, unit) + '</span><div class="bar"><i style="left:' +
         left + '%;width:' + width + '%"></i></div><span>' + W.fmtTemp(x.max, unit) + '</span></div>' +
-        '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') + '</div></div>';
+        '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') +
+        (x.precipMm != null && x.precipMm >= 0.1 ? '<small>' + x.precipMm.toFixed(1) + ' mm</small>' : '') +
+        (x.gustMaxKph != null ? '<small>gusts ' + Math.round(x.gustMaxKph) + ' km/h</small>' : '') +
+        '</div></div>';
     }).join('');
     setStatus(note || '', warn);
     if (window.NaijaNative && window.NaijaNative.setWidget) {
@@ -191,15 +298,46 @@
 
   function load() {
     var c = place;
+    var seq = ++loadSeq;
+    second = { status: 'loading', data: null };
+    air = { status: 'loading', data: null };
     $('hero').hidden = false;
     showBanner('heroBanner', LM.candidatesFor(c), c);
     setStatus('Fetching live weather for ' + c.name + ' LGA, ' + c.state + '…');
+    // Second source + air quality: independent, never block the forecast.
+    fetch(W.buildMetUrl(c)).then(function (r) {
+      if (!r.ok) throw new Error('MET Norway HTTP ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      if (seq !== loadSeq) return;
+      second = { status: 'ok', data: W.parseMetForecast(data) };
+      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) renderSourceCheck(forecast);
+    }).catch(function () {
+      if (seq !== loadSeq) return;
+      second = { status: 'unavailable', data: null };
+      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) renderSourceCheck(forecast);
+    });
+    fetch(W.buildAirDisplayUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
+      if (seq !== loadSeq) return;
+      var parsed = W.parseAir(data);
+      air = parsed ? { status: 'ok', data: parsed } : { status: 'unavailable', data: null };
+      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) {
+        render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
+      }
+    }).catch(function () {
+      if (seq !== loadSeq) return;
+      air = { status: 'unavailable', data: null };
+      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) {
+        render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
+      }
+    });
     fetch(W.buildUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
       var f = W.parseForecast(data, c);
       try { localStorage.setItem(cacheKey(c), JSON.stringify(f)); } catch (e) { /* storage full */ }
-      render(f, '✅ Live forecast for ' + c.name + ' LGA (Open-Meteo).');
+      if (seq === loadSeq) render(f, '✅ Live forecast for ' + c.name + ' LGA (Open-Meteo + MET Norway check).');
       syncNative();
     }).catch(function (err) {
+      if (seq !== loadSeq) return;
       var cached = null;
       try { cached = JSON.parse(localStorage.getItem(cacheKey(c)) || 'null'); } catch (e) { cached = null; }
       if (cached) {
@@ -264,6 +402,11 @@
     var fb = $('floatBtn'); fb.hidden = false;
     fb.addEventListener('click', function () { try { window.NaijaNative.enterFloating(); } catch (e) {} });
   }
+  $('favBtn').addEventListener('click', function () {
+    favourites = W.toggleFavourite(favourites, place);
+    try { localStorage.setItem('nw-favourites', JSON.stringify(favourites)); } catch (e) {}
+    renderFavourites();
+  });
   $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
   $('retryBtn').addEventListener('click', load);

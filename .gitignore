@@ -5,3 +5,12 @@ android/debug.keystore
 builds/
 *.idsig
 __pycache__/
+*.keystore
+*.jks
+*.aab
+store/*.png
+screenshots/*.png
+screenshot.png
+*.exe
+*.apk
+*.pdb
