@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Naija Weather 🇳🇬 — every Nigerian LGA forecast</title>
-<meta name="description" content="Live weather for all 774 Nigerian LGAs: tap your state, pick your LGA. Hourly and 7-day forecast, sunrise and extreme-weather alerts. Free Open-Meteo data, offline cache.">
+<meta name="description" content="Live weather for all 774 Nigerian LGAs: tap your state, pick your LGA. Hourly and 7-day forecast, two-source temperature check (Open-Meteo + MET Norway), air quality, sunrise and extreme-weather alerts. Free data, no key, offline cache.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,6 +23,9 @@
 
   <div class="searchbar">
     <input id="search" type="search" placeholder="Search your LGA or state — e.g. Ikeja, Makurdi, Kano…" aria-label="Search LGA or state">
+  </div>
+  <div id="favBar" class="favbar" hidden>
+    <span class="fav-label">⭐ Favourites</span><span id="favChips" class="favchips"></span>
   </div>
   <section class="card picker">
     <h3>📍 Pick your state, then your LGA</h3>
@@ -46,14 +49,18 @@
         <div class="bigtemp"><span id="temp"></span><span id="condIcon" class="cond-icon"></span></div>
         <p id="cond" class="cond"></p>
         <p id="hilo" class="muted"></p>
+        <button id="favBtn" class="pill favbtn" title="Save this LGA as a favourite">☆ Save favourite</button>
       </div>
       <ul id="advice" class="advice"></ul>
     </div>
+    <div id="sourceCheck" class="sourcecheck" aria-label="Two-source temperature check"></div>
     <div class="details" id="details"></div>
   </section>
 
   <section id="hourlyCard" class="card" hidden>
     <h3>Next 24 hours</h3>
+    <div id="tempGraph" class="tempgraph" aria-label="Hourly temperature graph"></div>
+    <p id="rainOutlook" class="muted rainoutlook"></p>
     <div id="hourly" class="hourly"></div>
   </section>
 
@@ -82,7 +89,7 @@
   </section>
 
   <footer>
-    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · Weather data from <a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0) · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
     Times in Africa/Lagos · Place photos: Wikipedia / Wikimedia Commons (free licences) · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>

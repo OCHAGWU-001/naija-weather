@@ -13,10 +13,24 @@ state capital.
 - **All 774 LGAs** — 36 states + FCT, grouped by state (Lagos 20, Kano 44,
   FCT 6…), plus search across every LGA/state. The LGA list is bundled, so
   picking your area works offline.
-- **Current conditions** — temperature, feels-like, humidity, wind (speed +
-  compass direction), pressure, UV index, sunrise/sunset
-- **Next 24 hours** — hourly temperature, condition icon and rain chance
-- **7-day forecast** — daily high/low with temperature range bars and rain chance
+- **🌡️ Two-source temperature check (v2.4)** — Open-Meteo and MET Norway
+  side by side with the difference and the average of both, each labelled
+  with its update time. If the second source is unavailable the app says
+  so and keeps working on Open-Meteo alone. (Different forecast models
+  legitimately differ by a degree or two; neither is a live thermometer.)
+- **Current conditions** — temperature, feels-like (apparent temperature),
+  humidity + dew point, wind speed/direction/**gusts**, pressure,
+  **visibility**, **UV index now + today's max**, **air quality (US AQI,
+  PM2.5, dust)**, sunrise/sunset + daylight length, **moon phase**
+  (astronomical estimate, labelled as such)
+- **Next 24 hours** — **hourly temperature graph**, hourly temperature,
+  condition icon, rain chance **and rain amount (mm)**, plus a plain
+  **rain outlook** for the next 12 hours (mm expected, max chance, first
+  likely rain)
+- **7-day forecast** — daily high/low with temperature range bars, rain
+  chance, **rain amount (mm)** and **max wind gusts**
+- **⭐ Favourite LGAs** — save up to 8 LGAs on the device for one-tap
+  switching (no account, nothing uploaded)
 - **Advice engine** — umbrella, heat, UV, wind and thunderstorm tips in plain
   language (e.g. “High chance of rain today (70%) — pack an umbrella”)
 - **°C / °F** toggle, remembered on device; day/night theme follows your LGA
@@ -58,7 +72,12 @@ background alerts are an Android-app feature.
 ## Data
 
 - Weather + air quality: [Open-Meteo](https://open-meteo.com) — free, **no
-  API key**, times in Africa/Lagos (WAT)
+  API key** (CC BY 4.0), times in Africa/Lagos (WAT)
+- Second-source check: weather data from [MET Norway](https://api.met.no)
+  (`locationforecast/2.0/compact`) — free, **no API key**, CC BY 4.0;
+  the app identifies itself with a proper User-Agent where the platform
+  allows (native/Windows builds), uses ≤4-decimal coordinates and caches
+  rather than polling, per MET Norway's terms
 - Earthquakes: [USGS](https://earthquake.usgs.gov/earthquakes/feed/) GeoJSON feed
 - Storms/volcanoes: [GDACS](https://www.gdacs.org) RSS feed
 - LGA names/coordinates: [temikeezy/nigeria-geojson-data](https://github.com/temikeezy/nigeria-geojson-data)
@@ -69,21 +88,25 @@ background alerts are an Android-app feature.
 
 Open `index.html` in any browser (needs internet for the first live fetch).
 
-An Android build (WebView + native alert engine, INTERNET + notification
-permissions) lives in `android/`; build it with `android/build-apk.sh`
-(needs JDK 17 + Android SDK build-tools 34). A ready APK is in
-`builds/naija-weather-v2.3.apk` (v2.3).
+An Android build (WebView + native alert engine, minimal permissions:
+INTERNET, opt-in POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED — **no
+location permission**, you pick your LGA by hand) lives in `android/`;
+build it with `android/build-apk.sh` (needs JDK 17 + Android SDK
+platform/build-tools 36). A ready APK is in
+`builds/naija-weather-v2.4.apk` (v2.4, versionCode 6, targetSdk 36).
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 27 tests: 774 LGAs, per-state counts, search,
-                          # parsing, advice, alert thresholds, night summary, USGS/GDACS relevance
+node tests/test_core.js   # 37 tests: 774 LGAs, per-state counts, search,
+                          # parsing, advice, alert thresholds, night summary,
+                          # USGS/GDACS relevance, MET Norway parsing/averaging/
+                          # failure, AQI, rain outlook, moon phase, favourites, graph
 ```
 
 ## Roadmap
 
-- Favourite LGAs + home-screen widget
+- Home-screen widget favourites
 - Geocoding search for any Nigerian town (Open-Meteo geocoding API)
 - Rain-start alerts from hourly nowcast
 
@@ -111,16 +134,55 @@ Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app buil
   portrait/landscape and foldables opened flat, and a short-screen mode
   for flip phones half-open. Rotating or unfolding never loses your place.
 
-## 🪟 Windows version (v2.3)
+## 🪟 Windows version (v2.4)
 
 A real native Windows app — single `NaijaWeather.exe`, no install, just
 double-click (Windows 10/11, 64-bit). All 774 LGAs in a dropdown, current
-conditions + 7-day forecast, remembers your LGA, auto-refreshes every
-30 minutes. **Widget** button shrinks it to a small always-on-top desktop
+conditions (gusts, dew point, visibility, UV, air quality, moon phase) +
+**Open-Meteo vs MET Norway two-source check** + 7-day forecast with rain
+mm/gusts, remembers your LGA, auto-refreshes every 30 minutes. **Widget** button shrinks it to a small always-on-top desktop
 widget; **Hide to tray** minimises it to the system tray (click the tray
 icon to bring it back). Source in `windows/` (`main.c`, Win32 + WinINet);
 rebuild with `windows/build-windows.sh` (zig cc cross-build from Linux)
 or MinGW/MSVC on Windows. Note: the EXE is unsigned, so Windows SmartScreen
 may ask once — choose "More info → Run anyway".
+
+Built by **Isaac Ochagwu Ijachi** 🇳🇬
+
+## 🏪 Google Play Store readiness (v2.4)
+
+Built to Play standard; **not yet published** (no developer account action
+taken). Status:
+
+- **Package** `com.isaac.naijaweather`, versionName 2.4, versionCode 6,
+  minSdk 24, **targetSdk 36** (Android 16 — required for new Play
+  submissions since 31 Aug 2026), edge-to-edge safe-area padding,
+  adaptive + round launcher icon, resizeable/split-screen/floating.
+- **Permissions minimal**: INTERNET, POST_NOTIFICATIONS (opt-in alerts,
+  runtime request, off by default), RECEIVE_BOOT_COMPLETED (reschedule
+  opt-in alerts). No location/contacts/camera/mic, no ads, no analytics,
+  no accounts, no purchases — nothing deceptive, all values labelled by
+  source, estimates (moon phase) labelled as estimates.
+- **Signing**: local builds are debug-signed (direct install only, not
+  Play-uploadable). `android/build-apk.sh` signs with a release keystore
+  when `NAIJA_KEYSTORE`/`NAIJA_KS_PASS`/`NAIJA_KEY_ALIAS`/`NAIJA_KEY_PASS`
+  env vars point at one kept **outside** this repo (keystores are
+  git-ignored; passwords are never committed). With `BUNDLETOOL_JAR` set
+  it also emits the **.aab** Play requires for new apps.
+- **Privacy policy**: draft in [`PRIVACY.md`](PRIVACY.md) — needs a public
+  URL (hosting) and a public contact email before submission.
+- **Data safety draft**: no data collected by the developer; the
+  user-selected LGA's coordinates are sent to Open-Meteo / MET Norway /
+  Wikimedia (and USGS/GDACS if those alerts are on) for app
+  functionality; no device location, no identifiers, no sharing for ads.
+- **Store assets**: 512×512 icon, 1024×500 feature graphic and phone
+  screenshots are generated under `store/` (binaries kept out of git).
+- **Content rating**: expected Everyone (weather utility, no UGC) —
+  questionnaire to complete in Play Console.
+- **Remaining Isaac-only steps**: Play Console developer account
+  (one-time US$25 fee — needs Isaac's approval/payment), identity
+  verification, release keystore creation + safe backup (Play App
+  Signing enrolment), privacy-policy hosting + contact email, closed
+  testing requirements for new personal accounts, then submission.
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬
