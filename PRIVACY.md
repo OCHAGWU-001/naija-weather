@@ -1,6 +1,6 @@
 # Naija Weather — Privacy Policy (draft for Play Store listing)
 
-Last updated: 20 December 2026 · Developer: Isaac Ochagwu Ijachi
+Last updated: 22 December 2026 · Developer: Isaac Ochagwu Ijachi
 
 Naija Weather is a weather utility app for Nigeria's 774 local government
 areas (LGAs). It has **no accounts, no ads, and no analytics or tracking
@@ -9,8 +9,16 @@ SDKs**. This policy explains the little data the app handles.
 ## What the app does NOT collect
 
 - No name, email, phone number, or account details — there is no sign-in.
-- No GPS or device location: the app has **no location permission**. You
-  pick your state and LGA by hand.
+- Location is **opt-in only**: on first opening you may allow location
+  access so the app automatically shows your nearest LGA, or choose
+  "Choose my location myself" and pick your state and LGA by hand.
+  If you allow it, your device coordinates are used on the device to find
+  the nearest LGA; the coordinates of that place are then sent to the
+  weather services below to fetch its forecast. On Windows, where most
+  laptops have no GPS, allowing location uses approximate internet
+  (IP-based) location via ipwho.is to find your nearest LGA.
+  Location is never used for advertising or tracking, and you can deny
+  or revoke it any time and pick a place manually instead.
 - No contacts, photos, files, microphone, or camera access.
 - No advertising ID, and nothing is sold or shared for advertising.
 
@@ -49,6 +57,9 @@ can turn them off any time in the app or in Android settings.
 ## Permissions (Android)
 
 - `INTERNET` — fetch forecasts and photos.
+- `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` — only if you tap
+  "Allow location access" / "Use my location", to show weather for your
+  nearest LGA. Deny it and manual selection still works fully.
 - `POST_NOTIFICATIONS` — only for the opt-in alerts above.
 - `RECEIVE_BOOT_COMPLETED` — reschedule opt-in alerts after a reboot.
 

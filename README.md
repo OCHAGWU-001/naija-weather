@@ -8,6 +8,17 @@ state capital.
 
 ![Naija Weather UI preview](screenshot.png)
 
+## What's new in v2.6 🎄
+
+- **Christmas seasonal theme** — from **1 to 27 December** the app wears
+  festive green/red/gold colours with gently falling snow and a greeting
+  banner (countdown to Christmas, "Merry Christmas!" on the 25th, Boxing
+  Day on the 26th). It switches itself **off automatically on 28 December**
+  (3 days after Christmas) and returns every December — no update needed.
+  Decoration only: forecasts, alerts and settings are unchanged, and snow
+  respects your reduced-motion setting. Same theme on Android and Windows
+  (native Windows app shows the festive banner + colours).
+
 ## Features
 
 - **All 774 LGAs** — 36 states + FCT, grouped by state (Lagos 20, Kano 44,
@@ -93,15 +104,16 @@ INTERNET, opt-in POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED — **no
 location permission**, you pick your LGA by hand) lives in `android/`;
 build it with `android/build-apk.sh` (needs JDK 17 + Android SDK
 platform/build-tools 36). A ready APK is in
-`builds/naija-weather-v2.4.apk` (v2.4, versionCode 6, targetSdk 36).
+`builds/naija-weather-v2.6.apk` (v2.6, versionCode 8, targetSdk 36).
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 37 tests: 774 LGAs, per-state counts, search,
+node tests/test_core.js   # 38 tests: 774 LGAs, per-state counts, search,
                           # parsing, advice, alert thresholds, night summary,
                           # USGS/GDACS relevance, MET Norway parsing/averaging/
-                          # failure, AQI, rain outlook, moon phase, favourites, graph
+                          # failure, AQI, rain outlook, moon phase, favourites, graph,
+                          # Christmas theme date gate (Dec 1-27 on, auto-off Dec 28)
 ```
 
 ## Roadmap
@@ -134,7 +146,7 @@ Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app buil
   portrait/landscape and foldables opened flat, and a short-screen mode
   for flip phones half-open. Rotating or unfolding never loses your place.
 
-## 🪟 Windows version (v2.4)
+## 🪟 Windows version (v2.6)
 
 A real native Windows app — single `NaijaWeather.exe`, no install, just
 double-click (Windows 10/11, 64-bit). All 774 LGAs in a dropdown, current
@@ -149,12 +161,12 @@ may ask once — choose "More info → Run anyway".
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬
 
-## 🏪 Google Play Store readiness (v2.4)
+## 🏪 Google Play Store readiness (v2.6)
 
 Built to Play standard; **not yet published** (no developer account action
 taken). Status:
 
-- **Package** `com.isaac.naijaweather`, versionName 2.4, versionCode 6,
+- **Package** `com.isaac.naijaweather`, versionName 2.6, versionCode 8,
   minSdk 24, **targetSdk 36** (Android 16 — required for new Play
   submissions since 31 Aug 2026), edge-to-edge safe-area padding,
   adaptive + round launcher icon, resizeable/split-screen/floating.

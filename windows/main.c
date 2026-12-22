@@ -1,4 +1,4 @@
-// Naija Weather for Windows v2.4 — native Win32 app, single .exe, no install.
+// Naija Weather for Windows v2.6 — native Win32 app, single .exe, no install.
 // Built by Isaac Ochagwu Ijachi. Weather: Open-Meteo (free, no key,
 // CC BY 4.0) + MET Norway api.met.no second-source check (free, no key,
 // CC BY 4.0) + Open-Meteo air quality.
@@ -20,12 +20,38 @@
 #define ID_REFRESH 102
 #define ID_WIDGET 103
 #define ID_TRAYBTN 104
+#define ID_LOCATION 105
 #define WM_TRAY (WM_APP + 1)
 
-static HWND hMain, hCombo, hText, hBig, hSub, hBtnR, hBtnW, hBtnT;
+static HWND hMain, hCombo, hText, hBig, hSub, hBtnR, hBtnW, hBtnT, hBtnL, hXmas;
+static int xmasOn = 0; static HBRUSH xmasBannerBrush = NULL;
+static int firstRun = 0;
 static int sel = 0, widgetMode = 0;
 static char curTemp[32] = "--", curPlace[160] = "Naija Weather", curCond[80] = "Loading...";
 static NOTIFYICONDATAW nid;
+
+
+// Christmas seasonal theme: Dec 1-27 only, auto-off Dec 28 (same date gate
+// as christmasTheme in weather-core.js for web/Android). Decoration only --
+// forecast fetching/display below is untouched. NULL = theme off.
+static const WCHAR *christmasMessage(void) {
+    time_t t = time(NULL);
+    struct tm *lt = localtime(&t);
+    if (!lt || lt->tm_mon != 11 || lt->tm_mday > 27) return NULL;
+    static WCHAR msg[160];
+    int day = lt->tm_mday;
+    if (day < 24)
+        swprintf(msg, 160, L"* %d days to Christmas - season's greetings from Isaac Ochagwu Ijachi! *", 25 - day);
+    else if (day == 24)
+        wcscpy(msg, L"* Christmas Eve - 1 day to Christmas! Season's greetings! *");
+    else if (day == 25)
+        wcscpy(msg, L"* Merry Christmas! Wishing you joy, peace and good weather today. *");
+    else if (day == 26)
+        wcscpy(msg, L"* Happy Boxing Day! Season's greetings to you and your family. *");
+    else
+        wcscpy(msg, L"* Season's greetings! Enjoy the festive season. *");
+    return msg;
+}
 
 static const char *labelFor(int code) {
     if (code == 0) return "Clear sky";
@@ -67,7 +93,7 @@ static int arrAfter(const char *json, const char *key, double *out, int n) {
 // The User-Agent identifies the app, as MET Norway's terms require.
 static size_t fetchUrl(const char *url, char *buf, size_t cap) {
     HINTERNET net = InternetOpenA(
-        "NaijaWeather/2.4 (Windows; github.com/OCHAGWU-001/naija-weather)",
+        "NaijaWeather/2.6 (Windows; github.com/OCHAGWU-001/naija-weather)",
         INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
     HINTERNET req = net ? InternetOpenUrlA(net, url, NULL, 0,
                         INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0) : NULL;
@@ -110,9 +136,10 @@ static int loadSel(void) {
     HKEY k; DWORD v = 0, sz = sizeof(v), type = 0;
     if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\NaijaWeather", 0,
                       KEY_QUERY_VALUE, &k) == ERROR_SUCCESS) {
-        RegQueryValueExA(k, "LgaIndex", NULL, &type, (BYTE *)&v, &sz);
+        if (RegQueryValueExA(k, "LgaIndex", NULL, &type, (BYTE *)&v, &sz) == ERROR_SUCCESS)
+            firstRun = 0; else firstRun = 1;
         RegCloseKey(k);
-    }
+    } else firstRun = 1;
     // Default: Ikeja, Lagos
     if ((int)v >= LGA_COUNT) v = 0;
     if (v == 0) for (int i = 0; i < LGA_COUNT; i++)
@@ -243,7 +270,7 @@ static DWORD WINAPI fetchThread(LPVOID arg) {
             "\r\nData: Open-Meteo + weather data from MET Norway (both free, CC BY 4.0)\r\n"
             "Times in Africa/Lagos (WAT) unless marked UTC.\r\n"
             "Widget button = small always-on-top desktop widget. Tray button hides to system tray.\r\n"
-            "Built by Isaac Ochagwu Ijachi");
+            "Welcome to Naija Weather - enjoy your day, and always check your weather before you step out!\r\nWith love, Isaac Ochagwu Ijachi");
     }
     // UTF-8 -> wide for the controls
     WCHAR wout[8192], wbig[256], wsub[512];
@@ -258,21 +285,67 @@ static DWORD WINAPI fetchThread(LPVOID arg) {
     return 0;
 }
 static void refresh(void) { CreateThread(NULL, 0, fetchThread, NULL, 0, NULL); }
+// Location: most laptops have no GPS chip, so with the user's permission we
+// use approximate IP-based location to pick the nearest LGA automatically.
+static DWORD WINAPI locateThread(LPVOID arg) {
+    (void)arg;
+    char *buf = malloc(1 << 15);
+    size_t len = fetchUrl("https://ipwho.is/", buf, 1 << 15);
+    double lat = numAfter(buf, "\"latitude\"", 999), lon = numAfter(buf, "\"longitude\"", 999);
+    if (len > 20 && lat < 90 && lon < 180) {
+        int best = sel; double bestD = 1e18;
+        for (int i = 0; i < LGA_COUNT; i++) {
+            double dlat = LGAS[i].lat - lat, dlon = LGAS[i].lon - lon;
+            double d = dlat * dlat + dlon * dlon;
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        sel = best; saveSel();
+        SendMessage(hCombo, CB_SETCURSEL, sel, 0);
+        refresh();
+    } else {
+        MessageBoxW(hMain, L"Could not find your location automatically. Please select your LGA from the list at the top.",
+                    L"Naija Weather - select your location", MB_OK | MB_ICONINFORMATION);
+        SetFocus(hCombo);
+    }
+    free(buf);
+    return 0;
+}
+static void askLocation(void) {
+    int r = MessageBoxW(hMain,
+        L"Welcome to Naija Weather! We are so glad you are here. Enjoy your day, and always check your weather before you step out - rain or sunshine, we have got you covered!\n\nAllow location access and we will automatically show the weather where you are - no need to search.\n\nMost laptops have no GPS, so this uses your approximate internet location only to find your nearest LGA.\n\nDeveloped by Isaac Ochagwu Ijachi.\n\nAllow location access?",
+        L"Welcome to Naija Weather", MB_YESNO | MB_ICONQUESTION);
+    if (r == IDYES) CreateThread(NULL, 0, locateThread, NULL, 0, NULL);
+    else {
+        MessageBoxW(hMain, L"No problem - please select your LGA from the list at the top.",
+                    L"Naija Weather - select your location", MB_OK | MB_ICONINFORMATION);
+        SetFocus(hCombo); refresh();
+    }
+}
 
 static void setWidget(int on) {
     widgetMode = on;
     int show = on ? SW_HIDE : SW_SHOW;
     ShowWindow(hCombo, show); ShowWindow(hText, show);
     ShowWindow(hBtnT, show);
+    if (hXmas) ShowWindow(hXmas, show);
+    MoveWindow(hBig, 16, on ? 58 : 58 + (xmasOn ? 36 : 0), 300, 48, TRUE);
+    MoveWindow(hSub, 16, on ? 112 : 112 + (xmasOn ? 36 : 0), 300, 40, TRUE);
     ShowWindow(hBig, on ? SW_SHOW : SW_HIDE);
     ShowWindow(hSub, on ? SW_SHOW : SW_HIDE);
     SetWindowTextW(hBtnW, on ? L"Full app" : L"Widget");
     SetWindowPos(hMain, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0,
-                 on ? 340 : 560, on ? 210 : 640, SWP_NOMOVE);
+                 on ? 340 : 560, on ? 210 : 640 + (xmasOn ? 36 : 0), SWP_NOMOVE);
 }
 
 static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_CTLCOLORSTATIC:
+        if ((HWND)lp == hXmas && xmasBannerBrush) {
+            SetTextColor((HDC)wp, RGB(255, 248, 231));
+            SetBkColor((HDC)wp, RGB(185, 28, 28));
+            return (LRESULT)xmasBannerBrush;
+        }
+        return DefWindowProcW(h, msg, wp, lp);
     case WM_COMMAND:
         if (LOWORD(wp) == ID_COMBO && HIWORD(wp) == CBN_SELCHANGE) {
             sel = (int)SendMessage(hCombo, CB_GETCURSEL, 0, 0);
@@ -281,6 +354,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         } else if (LOWORD(wp) == ID_REFRESH) refresh();
         else if (LOWORD(wp) == ID_WIDGET) setWidget(!widgetMode);
         else if (LOWORD(wp) == ID_TRAYBTN) ShowWindow(h, SW_HIDE);
+        else if (LOWORD(wp) == ID_LOCATION) askLocation();
         return 0;
     case WM_TRAY:
         if (LOWORD(lp) == WM_LBUTTONUP || LOWORD(lp) == WM_LBUTTONDBLCLK) {
@@ -298,35 +372,46 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     (void)prev; (void)cmd;
+    const WCHAR *xmsg = christmasMessage();
+    xmasOn = xmsg != NULL;
+    int yOff = xmasOn ? 36 : 0;
+    if (xmasOn) xmasBannerBrush = CreateSolidBrush(RGB(185, 28, 28));
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = WndProc; wc.hInstance = inst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.hbrBackground = xmasOn ? CreateSolidBrush(RGB(11, 61, 46))
+                              : (HBRUSH)(COLOR_WINDOW + 1);
     wc.lpszClassName = L"NaijaWeatherWin";
     wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassW(&wc);
     hMain = CreateWindowW(wc.lpszClassName, L"Naija Weather - all 774 LGAs",
-        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 560, 640,
+        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 560, 640 + yOff,
         NULL, NULL, inst, NULL);
     HFONT font = CreateFontW(-17, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     HFONT big = CreateFontW(-34, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
         0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    if (xmasOn)
+        hXmas = CreateWindowW(L"STATIC", xmsg,
+            WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE,
+            0, 0, 560, 36, hMain, NULL, inst, NULL);
     hCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
-        14, 14, 320, 420, hMain, (HMENU)ID_COMBO, inst, NULL);
+        14, 14 + yOff, 320, 420, hMain, (HMENU)ID_COMBO, inst, NULL);
     hBtnR = CreateWindowW(L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE,
-        344, 14, 86, 30, hMain, (HMENU)ID_REFRESH, inst, NULL);
+        344, 14 + yOff, 86, 30, hMain, (HMENU)ID_REFRESH, inst, NULL);
     hBtnW = CreateWindowW(L"BUTTON", L"Widget", WS_CHILD | WS_VISIBLE,
-        438, 14, 86, 30, hMain, (HMENU)ID_WIDGET, inst, NULL);
+        438, 14 + yOff, 86, 30, hMain, (HMENU)ID_WIDGET, inst, NULL);
     hBtnT = CreateWindowW(L"BUTTON", L"Hide to tray", WS_CHILD | WS_VISIBLE,
-        14, 52, 120, 28, hMain, (HMENU)ID_TRAYBTN, inst, NULL);
+        14, 52 + yOff, 120, 28, hMain, (HMENU)ID_TRAYBTN, inst, NULL);
+    hBtnL = CreateWindowW(L"BUTTON", L"My location", WS_CHILD | WS_VISIBLE,
+        142, 52 + yOff, 130, 28, hMain, (HMENU)ID_LOCATION, inst, NULL);
     hText = CreateWindowW(L"EDIT", L"Loading weather...", WS_CHILD | WS_VISIBLE |
         ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_BORDER,
-        14, 90, 512, 490, hMain, NULL, inst, NULL);
-    hBig = CreateWindowW(L"STATIC", L"--", WS_CHILD, 16, 58, 300, 48, hMain, NULL, inst, NULL);
-    hSub = CreateWindowW(L"STATIC", L"", WS_CHILD, 16, 112, 300, 40, hMain, NULL, inst, NULL);
-    HWND all[] = {hCombo, hBtnR, hBtnW, hBtnT, hText, hSub};
-    for (int i = 0; i < 6; i++) SendMessage(all[i], WM_SETFONT, (WPARAM)font, TRUE);
+        14, 90 + yOff, 512, 490, hMain, NULL, inst, NULL);
+    hBig = CreateWindowW(L"STATIC", L"--", WS_CHILD, 16, 58 + yOff, 300, 48, hMain, NULL, inst, NULL);
+    hSub = CreateWindowW(L"STATIC", L"", WS_CHILD, 16, 112 + yOff, 300, 40, hMain, NULL, inst, NULL);
+    HWND all[] = {hCombo, hBtnR, hBtnW, hBtnT, hBtnL, hText, hSub, hXmas};
+    for (int i = 0; i < 8; i++) if (all[i]) SendMessage(all[i], WM_SETFONT, (WPARAM)font, TRUE);
     SendMessage(hBig, WM_SETFONT, (WPARAM)big, TRUE);
     for (int i = 0; i < LGA_COUNT; i++) {
         WCHAR w[200];
@@ -344,7 +429,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     Shell_NotifyIconW(NIM_ADD, &nid);
     SetTimer(hMain, 1, 30 * 60 * 1000, NULL); // auto-refresh 30 min
     ShowWindow(hMain, show);
-    refresh();
+    if (firstRun) askLocation(); else refresh();
     MSG m;
     while (GetMessage(&m, NULL, 0, 0)) { TranslateMessage(&m); DispatchMessage(&m); }
     return 0;

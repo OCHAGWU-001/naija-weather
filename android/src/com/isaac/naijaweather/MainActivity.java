@@ -10,8 +10,12 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.GeolocationPermissions;
 public class MainActivity extends Activity {
     private WebView web;
+    private String geoOrigin;
+    private GeolocationPermissions.Callback geoCallback;
     public class Bridge {
         @JavascriptInterface public void setSettings(String json) {
             AlertEngine.saveSettings(MainActivity.this, json);
@@ -46,11 +50,39 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true); // offline forecast cache
         s.setAllowFileAccess(true);
+        s.setGeolocationEnabled(true);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onGeolocationPermissionsShowPrompt(
+                    String origin, GeolocationPermissions.Callback callback) {
+                if (Build.VERSION.SDK_INT >= 23
+                        && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                           != PackageManager.PERMISSION_GRANTED
+                        && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                           != PackageManager.PERMISSION_GRANTED) {
+                    geoOrigin = origin; geoCallback = callback;
+                    requestPermissions(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, 11);
+                } else {
+                    callback.invoke(origin, true, false);
+                }
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "NaijaNative");
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         AlertEngine.scheduleAll(this);
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 11 && geoCallback != null) {
+            boolean granted = false;
+            for (int r : grantResults) if (r == PackageManager.PERMISSION_GRANTED) granted = true;
+            geoCallback.invoke(geoOrigin, granted, false);
+            geoCallback = null; geoOrigin = null;
+        }
     }
     @Override public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
