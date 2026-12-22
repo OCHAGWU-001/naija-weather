@@ -1,4 +1,4 @@
-// Naija Weather UI v2.4 — every LGA, live Open-Meteo fetch + MET Norway
+// Naija Weather UI v2.6 — every LGA, live Open-Meteo fetch + MET Norway
 // second-source check, air quality, favourites, offline cache, opt-in alerts.
 (function () {
   'use strict';
@@ -7,6 +7,7 @@
   var unit = localStorage.getItem('nw-unit') || 'C';
   var place = null;
   try { place = JSON.parse(localStorage.getItem('nw-place') || 'null'); } catch (e) { place = null; }
+  var hadSavedPlace = !!(place && place.name);
   if (!place || !place.name) place = W.lgasOf('Lagos').filter(function (l) { return l.name === 'Ikeja'; })[0] || W.allLgas()[0];
   var openState = place.state;
   var forecast = null;
@@ -418,7 +419,131 @@
     if (forecast) render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
   });
 
+
+  // ---- Location: first-open prompt + "Use my location" (GPS / device location) ----
+  function locationStatus(msg) { var el = $('status'); if (el) el.textContent = msg; }
+  function useMyLocation(done) {
+    if (!navigator.geolocation) { locationStatus('Location is not available on this device — please choose your location below.'); if (done) done(false); return; }
+    locationStatus('📍 Finding your location… allow location access if asked.');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var near = W.nearestPlace(pos.coords.latitude, pos.coords.longitude);
+      try { localStorage.setItem('nw-location-asked', 'granted'); } catch (e) {}
+      if (near && near.place) {
+        selectPlace(near.place);
+        locationStatus('📍 Showing weather for your nearest location: ' + near.place.name + (near.place.state ? ', ' + near.place.state : (near.place.country ? ', ' + near.place.country : '')) + ' (' + Math.round(near.distanceKm) + ' km away).');
+        if (done) done(true);
+      } else { locationStatus('Could not match your location — please choose below.'); if (done) done(false); }
+    }, function () {
+      try { localStorage.setItem('nw-location-asked', 'denied'); } catch (e) {}
+      locationStatus('Location access was not allowed — please select your location below. Search your LGA or tap your state.');
+      var search = $('search'); if (search) { search.scrollIntoView({behavior:'smooth', block:'center'}); search.focus(); }
+      if (done) done(false);
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+  }
+
+  function showWelcomeBanner() {
+    if ($('welcomeBanner')) return;
+    var h = new Date().getHours();
+    var greet = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+    var lines = [
+      'Always check your weather before you step out — a prepared day is a beautiful day.',
+      'Rain or sunshine, we have got you covered. Enjoy your day!',
+      'Plan smart, dress right, and let the sky never surprise you.',
+      'Thank you for starting your day with us. Stay safe and stay shining!'
+    ];
+    var line = lines[new Date().getDate() % lines.length];
+    var card = document.createElement('div');
+    card.id = 'welcomeBanner';
+    card.style.cssText = 'margin:14px 0;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#f5a623,#ff7a59);color:#111827;box-shadow:0 12px 30px rgba(245,166,35,.35)';
+    card.innerHTML = '<div style="font-size:20px;font-weight:900">👋 ' + greet + ', welcome to Naija Weather!</div>' +
+      '<div style="margin-top:6px;line-height:1.55">We are glad you are here. This is your trusted Nigerian weather companion. ' + line + '</div>' +
+      '<div style="margin-top:8px;font-size:13px;font-weight:700">With love, Isaac Ochagwu Ijachi 💛</div>';
+    var search = $('search');
+    if (search && search.parentNode) search.parentNode.insertBefore(card, search);
+    else document.body.insertBefore(card, document.body.firstChild);
+  }
+  function showLocationPrompt() {
+    var asked = null; try { asked = localStorage.getItem('nw-location-asked'); } catch (e) {}
+    // "Use my location" button beside search, always available.
+    var search = $('search');
+    if (search && !$('locBtn')) {
+      var btn = document.createElement('button');
+      btn.id = 'locBtn'; btn.type = 'button'; btn.textContent = '📍 Use my location';
+      btn.style.cssText = 'margin:10px 0;padding:12px 18px;border:0;border-radius:999px;background:#f5a623;color:#111827;font-weight:800;cursor:pointer;font-size:15px';
+      btn.addEventListener('click', function () { useMyLocation(); });
+      search.parentNode.insertBefore(btn, search.nextSibling);
+    }
+    if (hadSavedPlace || asked) return; // only prompt on first opening
+    var overlay = document.createElement('div');
+    overlay.id = 'locPrompt';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(5,10,25,.72);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
+    overlay.innerHTML = '<div style="background:#fff;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
+      '<div style="font-size:44px">📍</div><h2 style="margin:10px 0">Welcome to Naija Weather!</h2>' +
+      '<p style="line-height:1.55">We are so glad you are here — enjoy your day, and always check your weather before you step out! Allow location access and we will automatically show the weather where you are, no need to search. Your location is only used to find your nearest forecast place.</p>' +
+      '<button id="locAllow" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Allow location access</button>' +
+      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #d1d5db;border-radius:14px;background:#fff;font-weight:700;cursor:pointer">Choose my location myself</button>' +
+      '<p style="color:#6b7280;font-size:13px">Developed by Isaac Ochagwu Ijachi</p></div>';
+    document.body.appendChild(overlay);
+    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(); });
+    $('locManual').addEventListener('click', function () {
+      try { localStorage.setItem('nw-location-asked', 'manual'); } catch (e) {}
+      overlay.remove();
+      locationStatus('Please select your location below. Search your LGA or tap your state.');
+      var s2 = $('search'); if (s2) { s2.scrollIntoView({behavior:'smooth', block:'center'}); s2.focus(); }
+    });
+  }
+
+  // ---- Christmas seasonal theme: Dec 1-27 only, auto-off Dec 28 ----
+  // Decoration only (banner + falling snow + festive colours via
+  // body.christmas); forecast data, alerts and settings are untouched.
+  // Re-checked hourly so an app left open switches itself off on 28 Dec.
+  function applyChristmasTheme() {
+    var theme = W.christmasTheme(new Date());
+    var banner = $('christmasBanner');
+    var snow = $('christmasSnow');
+    if (!theme.active) {
+      document.body.classList.remove('christmas');
+      if (banner) banner.remove();
+      if (snow) snow.remove();
+      return;
+    }
+    document.body.classList.add('christmas');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'christmasBanner';
+      banner.className = 'christmas-banner';
+      banner.setAttribute('role', 'status');
+      var header = document.querySelector('header');
+      if (header && header.parentNode) header.parentNode.insertBefore(banner, header.nextSibling);
+      else document.body.appendChild(banner);
+    }
+    banner.textContent = theme.message;
+    var reduced = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!snow && !reduced) {
+      snow = document.createElement('div');
+      snow.id = 'christmasSnow';
+      snow.className = 'christmas-snow';
+      snow.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < 60; i++) {
+        var flake = document.createElement('span');
+        flake.textContent = '❄';
+        flake.style.left = (Math.random() * 100) + '%';
+        flake.style.fontSize = (10 + Math.random() * 14) + 'px';
+        flake.style.animationDuration = (7 + Math.random() * 9) + 's';
+        flake.style.animationDelay = (-Math.random() * 12) + 's';
+        flake.style.opacity = String(0.45 + Math.random() * 0.55);
+        snow.appendChild(flake);
+      }
+      document.body.appendChild(snow);
+    }
+  }
+  applyChristmasTheme();
+  setInterval(applyChristmasTheme, 60 * 60 * 1000);
+
   renderPicker();
+  showWelcomeBanner();
+  showLocationPrompt();
   saveSettings();
   load();
 

@@ -3,9 +3,11 @@
     <!-- Minimal permissions, each with a job:
          INTERNET = fetch forecasts; POST_NOTIFICATIONS = opt-in alerts only
          (runtime request, off by default); RECEIVE_BOOT_COMPLETED =
-         reschedule those opt-in alerts after a reboot. No location
-         permission: the user picks their LGA by hand. -->
+         reschedule those opt-in alerts after a reboot. Location permission is opt-in:
+         only used when the user taps Allow / Use my location. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application android:resizeableActivity="true" android:label="Naija Weather" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
