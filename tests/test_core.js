@@ -354,4 +354,98 @@ t('christmas theme: Dec 1-27 on, auto-off Dec 28, off rest of year', () => {
   assert.strictEqual(W.christmasTheme(new Date(2028, 11, 27, 23, 59)).active, true);
   assert.strictEqual(W.christmasTheme(new Date(2028, 11, 28, 0, 1)).active, false);
 });
+// ---- Boundary / edge cases (23 Dec 2026) ----
+t('compass sector boundaries, wrap-around and invalid input', () => {
+  assert.strictEqual(W.compass(22.4), 'N'); assert.strictEqual(W.compass(22.5), 'NE');
+  assert.strictEqual(W.compass(67.4), 'NE'); assert.strictEqual(W.compass(67.5), 'E');
+  assert.strictEqual(W.compass(112.5), 'SE'); assert.strictEqual(W.compass(157.5), 'S');
+  assert.strictEqual(W.compass(202.5), 'SW'); assert.strictEqual(W.compass(247.5), 'W');
+  assert.strictEqual(W.compass(292.5), 'NW'); assert.strictEqual(W.compass(337.4), 'NW');
+  assert.strictEqual(W.compass(337.5), 'N'); assert.strictEqual(W.compass(-22.5), 'N');
+  assert.strictEqual(W.compass(-22.6), 'NW'); assert.strictEqual(W.compass(-45), 'NW');
+  assert.strictEqual(W.compass(765), 'NE'); // 720 + 45
+  assert.strictEqual(W.compass(null), '—'); assert.strictEqual(W.compass(NaN), '—');
+  assert.strictEqual(W.compass(Infinity), '—');
+});
+t('UV label band boundaries and invalid input', () => {
+  assert.strictEqual(W.uvLabel(0), 'Low'); assert.strictEqual(W.uvLabel(2.9), 'Low');
+  assert.strictEqual(W.uvLabel(3), 'Moderate'); assert.strictEqual(W.uvLabel(5.9), 'Moderate');
+  assert.strictEqual(W.uvLabel(6), 'High'); assert.strictEqual(W.uvLabel(7.9), 'High');
+  assert.strictEqual(W.uvLabel(8), 'Very high'); assert.strictEqual(W.uvLabel(10.9), 'Very high');
+  assert.strictEqual(W.uvLabel(11), 'Extreme');
+  assert.strictEqual(W.uvLabel(null), '—'); assert.strictEqual(W.uvLabel(NaN), '—');
+  assert.strictEqual(W.uvLabel(-0.1), '—'); assert.strictEqual(W.uvLabel(Infinity), '—');
+});
+function calmForecast(mut) {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), W.CITIES[0]);
+  f.current.code = 0; f.current.temp = 28; f.current.feelsLike = 30;
+  f.current.humidity = 60; f.current.windKph = 10;
+  f.daily[0].rainChance = 0; f.daily[0].uvMax = 5;
+  if (mut) mut(f);
+  return f;
+}
+t('advice thresholds: rain chance, heat, cool, UV and wind boundaries', () => {
+  const tips = mut => W.advice(calmForecast(mut)).join(' ');
+  assert.ok(!/umbrella/i.test(tips(f => { f.daily[0].rainChance = 29; })));
+  assert.ok(/Some rain possible/.test(tips(f => { f.daily[0].rainChance = 30; })));
+  assert.ok(/Some rain possible/.test(tips(f => { f.daily[0].rainChance = 59; })));
+  assert.ok(/High chance of rain/.test(tips(f => { f.daily[0].rainChance = 60; })));
+  // Falling rain / thunderstorm outrank the rain-chance tips.
+  assert.ok(/Rain is falling/.test(tips(f => { f.current.code = 51; })));
+  const storm = tips(f => { f.current.code = 95; f.daily[0].rainChance = 90; });
+  assert.ok(/Thunderstorm/.test(storm) && !/Rain is falling/.test(storm));
+  assert.ok(!/Hot day|Serious heat/.test(tips(f => { f.current.temp = 31.9; })));
+  assert.ok(/Hot day/.test(tips(f => { f.current.temp = 32; })));
+  assert.ok(/Hot day/.test(tips(f => { f.current.temp = 34.9; })));
+  assert.ok(/Serious heat/.test(tips(f => { f.current.temp = 35; })));
+  assert.ok(!/jacket/.test(tips(f => { f.current.temp = 18.1; })));
+  assert.ok(/jacket/.test(tips(f => { f.current.temp = 18; })));
+  // Missing temperature must not read as cold (null <= 18 in JS).
+  assert.ok(/Fine weather/.test(tips(f => { f.current.temp = null; })));
+  assert.ok(!/UV is/.test(tips(f => { f.daily[0].uvMax = 7.9; })));
+  assert.ok(/UV is very high/.test(tips(f => { f.daily[0].uvMax = 8; })));
+  assert.ok(!/Strong wind/.test(tips(f => { f.current.windKph = 39.9; })));
+  assert.ok(/Strong wind \(40 km\/h\)/.test(tips(f => { f.current.windKph = 40; })));
+});
+t('extreme alert thresholds: heat/feels-like, humidity, wind, UV, dust', () => {
+  const types = (mut, air) => W.extremeAlerts(calmForecast(mut), air).map(a => a.type);
+  assert.ok(!types(f => { f.current.temp = 37.9; f.current.feelsLike = 41.9; }).includes('heat'));
+  assert.ok(types(f => { f.current.temp = 30; f.current.feelsLike = 42; }).includes('heat'));
+  const noFeels = W.extremeAlerts(calmForecast(f => {
+    f.current.temp = 38; f.current.feelsLike = null;
+  })).find(a => a.type === 'heat');
+  assert.ok(noFeels && !/feels 0/.test(noFeels.body), noFeels && noFeels.body);
+  assert.ok(!types(f => { f.current.humidity = 91.9; f.current.temp = 30; }).includes('humidity'));
+  assert.ok(!types(f => { f.current.humidity = 92; f.current.temp = 29.9; }).includes('humidity'));
+  assert.ok(types(f => { f.current.humidity = 92; f.current.temp = 30; }).includes('humidity'));
+  assert.ok(!types(f => { f.current.windKph = 49.9; }).includes('wind'));
+  assert.ok(types(f => { f.current.windKph = 50; }).includes('wind'));
+  assert.ok(!types(f => { f.daily[0].uvMax = 10.9; }).includes('uv'));
+  assert.ok(types(f => { f.daily[0].uvMax = 11; }).includes('uv'));
+  assert.ok(!types(null, { dust: 149 }).includes('dust'));
+  assert.ok(types(null, { dust: 150 }).includes('dust'));
+  assert.ok(!types(null, { dust: null, pm10: 249 }).includes('dust'));
+  assert.ok(types(null, { dust: null, pm10: 250 }).includes('dust'));
+});
+t('snow and light showers are not rain / heavy-rain alerts', () => {
+  [50, 71, 73, 75, 77, 85, 86].forEach(c => assert.strictEqual(W.isRainy(c), false, 'code ' + c));
+  [51, 61, 67, 80, 81, 82, 95].forEach(c => assert.strictEqual(W.isRainy(c), true, 'code ' + c));
+  const snowTips = W.advice(calmForecast(f => { f.current.code = 73; })).join(' ');
+  assert.ok(!/Rain is falling/.test(snowTips));
+  const types = code => W.extremeAlerts(calmForecast(f => { f.current.code = code; })).map(a => a.type);
+  [63, 73, 80, 81].forEach(c => assert.ok(!types(c).includes('heavy-rain'), 'code ' + c));
+  [65, 82].forEach(c => assert.ok(types(c).includes('heavy-rain'), 'code ' + c));
+});
+t('christmas theme edges: 23 Dec countdown, 27 Dec last day, 28 Dec off', () => {
+  const dec23 = W.christmasTheme(new Date(2026, 11, 23, 10, 48));
+  assert.strictEqual(dec23.active, true);
+  assert.strictEqual(dec23.phase, 'countdown');
+  assert.strictEqual(dec23.daysToChristmas, 2);
+  assert.ok(/2 days to Christmas/.test(dec23.message));
+  assert.strictEqual(W.christmasTheme(new Date(2026, 10, 30, 23, 59)).active, false);
+  assert.strictEqual(W.christmasTheme(new Date(2026, 11, 1, 0, 0)).active, true);
+  const dec27 = W.christmasTheme(new Date(2026, 11, 27, 23, 59));
+  assert.strictEqual(dec27.active, true); assert.strictEqual(dec27.phase, 'season');
+  assert.strictEqual(W.christmasTheme(new Date(2026, 11, 28, 0, 0)).active, false);
+});
 console.log(`\n${n} tests passed`);

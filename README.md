@@ -109,11 +109,12 @@ platform/build-tools 36). A ready APK is in
 ## Tests
 
 ```bash
-node tests/test_core.js   # 38 tests: 774 LGAs, per-state counts, search,
+node tests/test_core.js   # 44 tests: 774 LGAs, per-state counts, search,
                           # parsing, advice, alert thresholds, night summary,
                           # USGS/GDACS relevance, MET Norway parsing/averaging/
                           # failure, AQI, rain outlook, moon phase, favourites, graph,
-                          # Christmas theme date gate (Dec 1-27 on, auto-off Dec 28)
+                          # Christmas theme date gate (Dec 1-27 on, auto-off Dec 28),
+                          # compass/UV/advice/heat boundary + invalid-input cases
 ```
 
 ## Roadmap

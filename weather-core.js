@@ -47,7 +47,11 @@
     return { label: c[0], icon: isDay === 0 ? c[2] : c[1] };
   }
 
-  function isRainy(code) { return code >= 51; }
+  // Rain/drizzle/showers/thunderstorm codes only — snow codes
+  // (71-77, 85, 86) are precipitation but not rain.
+  function isRainy(code) {
+    return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  }
 
   function toUnit(celsius, unit) {
     if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
@@ -141,13 +145,13 @@
   }
 
   function compass(deg) {
-    if (deg === null || deg === undefined || isNaN(deg)) return '—';
+    if (deg === null || deg === undefined || !isFinite(deg)) return '—';
     var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
 
   function uvLabel(uv) {
-    if (uv === null || uv === undefined || isNaN(uv)) return '—';
+    if (uv === null || uv === undefined || !isFinite(uv) || uv < 0) return '—';
     if (uv < 3) return 'Low'; if (uv < 6) return 'Moderate';
     if (uv < 8) return 'High'; if (uv < 11) return 'Very high';
     return 'Extreme';
@@ -160,9 +164,10 @@
     else if (isRainy(c.code)) tips.push('☔ Rain is falling — carry an umbrella and expect slow traffic / flooded spots.');
     else if ((today.rainChance || 0) >= 60) tips.push('☔ High chance of rain today (' + today.rainChance + '%) — pack an umbrella.');
     else if ((today.rainChance || 0) >= 30) tips.push('🌦️ Some rain possible today (' + today.rainChance + '%) — an umbrella is a good idea.');
-    if (c.temp >= 35) tips.push('🥵 Serious heat — drink water often, rest in shade, avoid midday sun.');
-    else if (c.temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
-    if (c.temp <= 18) tips.push('🧥 Cool for Nigeria — a light jacket will help, especially on a bike.');
+    var hasTemp = typeof c.temp === 'number' && isFinite(c.temp);
+    if (hasTemp && c.temp >= 35) tips.push('🥵 Serious heat — drink water often, rest in shade, avoid midday sun.');
+    else if (hasTemp && c.temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
+    if (hasTemp && c.temp <= 18) tips.push('🧥 Cool for Nigeria — a light jacket will help, especially on a bike.');
     if ((today.uvMax || 0) >= 8) tips.push('🧴 UV is ' + uvLabel(today.uvMax).toLowerCase() + ' today — sunscreen, cap and shade between 11am–3pm.');
     if (c.windKph >= 40) tips.push('💨 Strong wind (' + Math.round(c.windKph) + ' km/h) — secure loose items outdoors.');
     if (!tips.length) tips.push('✅ Fine weather — good day to be out and about.');
@@ -213,8 +218,8 @@
   function extremeAlerts(f, air) {
     var c = f.current, today = f.daily[0] || {}, out = [], where = f.city.name;
     if (c.code >= 95) out.push({ type: 'thunderstorm', title: '⛈️ Thunderstorm in ' + where, body: 'Thunderstorm now. Stay indoors if you can, avoid open fields and tall trees.' });
-    else if (c.code >= 65 || c.code === 82) out.push({ type: 'heavy-rain', title: '🌧️ Heavy rain in ' + where, body: 'Heavy rain now — expect flooding on low roads and slow traffic.' });
-    if (c.temp >= 38 || (c.feelsLike || 0) >= 42) out.push({ type: 'heat', title: '🥵 Extreme heat in ' + where, body: Math.round(c.temp) + '°C (feels ' + Math.round(c.feelsLike) + '°C). Drink water often, rest in shade.' });
+    else if (c.code === 65 || c.code === 66 || c.code === 67 || c.code === 82) out.push({ type: 'heavy-rain', title: '🌧️ Heavy rain in ' + where, body: 'Heavy rain now — expect flooding on low roads and slow traffic.' });
+    if (c.temp >= 38 || (c.feelsLike || 0) >= 42) out.push({ type: 'heat', title: '🥵 Extreme heat in ' + where, body: Math.round(c.temp) + '°C' + (c.feelsLike == null ? '' : ' (feels ' + Math.round(c.feelsLike) + '°C)') + '. Drink water often, rest in shade.' });
     if (c.humidity !== null && c.humidity >= 92 && c.temp >= 30) out.push({ type: 'humidity', title: '💦 Very humid in ' + where, body: 'Humidity ' + Math.round(c.humidity) + '% at ' + Math.round(c.temp) + '°C — take it easy outdoors, stay hydrated.' });
     if (c.windKph >= 50) out.push({ type: 'wind', title: '💨 Dangerous wind in ' + where, body: Math.round(c.windKph) + ' km/h wind — secure loose items, be careful on the road.' });
     if ((today.uvMax || 0) >= 11) out.push({ type: 'uv', title: '☀️ Extreme UV in ' + where, body: 'UV index ' + today.uvMax.toFixed(1) + ' today — sunscreen, cap and shade 11am–3pm.' });
