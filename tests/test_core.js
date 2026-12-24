@@ -448,4 +448,27 @@ t('christmas theme edges: 23 Dec countdown, 27 Dec last day, 28 Dec off', () => 
   assert.strictEqual(dec27.active, true); assert.strictEqual(dec27.phase, 'season');
   assert.strictEqual(W.christmasTheme(new Date(2026, 11, 28, 0, 0)).active, false);
 });
+t('missing/invalid GPS coords never resolve to a wrong nearest LGA', () => {
+  // Regression: null coords coerced to 0,0 (Gulf of Guinea) and returned
+  // a plausible-looking but wrong nearest place instead of no result.
+  [null, undefined, NaN, Infinity, '6.5'].forEach(v => {
+    assert.strictEqual(W.nearestPlace(v, 3.4), null, String(v));
+    assert.strictEqual(W.nearestPlace(6.5, v), null, String(v));
+    assert.ok(isNaN(W.haversineKm(v, 3.4, 6.5, 3.4)), String(v));
+  });
+  assert.strictEqual(W.nearestPlace(91, 3.4), null);   // latitude out of range
+  assert.strictEqual(W.nearestPlace(6.5, 181), null);  // longitude out of range
+  const lagos = W.nearestPlace(6.5244, 3.3792);
+  assert.ok(lagos && lagos.place.state === 'Lagos' && lagos.distanceKm < 30);
+  assert.strictEqual(W.haversineKm(9, 8, 9, 8), 0);
+  assert.ok(Math.abs(W.haversineKm(0, 0, 0, 180) - 20015) < 1); // antipodal, no NaN
+});
+t('favourites + layout tolerate missing place / width', () => {
+  const saved = [{ name: 'Ikeja', state: 'Lagos', lat: 6.6, lon: 3.35, lga: true }];
+  assert.strictEqual(W.isFavourite(saved, null), false);
+  assert.deepStrictEqual(W.toggleFavourite(saved, null), saved); // used to throw
+  assert.deepStrictEqual(W.toggleFavourite([], undefined), []);
+  assert.strictEqual(W.layoutMode(NaN), 'phone'); // used to fall through to 'wide'
+  assert.strictEqual(W.layoutMode(undefined), 'phone');
+});
 console.log(`\n${n} tests passed`);

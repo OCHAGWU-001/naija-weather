@@ -294,11 +294,15 @@
     return best ? { place: best, distanceKm: bestKm } : null;
   }
   function haversineKm(lat1, lon1, lat2, lon2) {
+    // Missing GPS coords must not silently become 0,0 (Gulf of Guinea):
+    // nearestPlace(null, null) used to return a plausible wrong place.
+    var ok = function (v, max) { return typeof v === 'number' && isFinite(v) && Math.abs(v) <= max; };
+    if (!ok(lat1, 90) || !ok(lat2, 90) || !ok(lon1, 180) || !ok(lon2, 180)) return NaN;
     var R = 6371, p = Math.PI / 180;
     var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
       Math.cos(lat1 * p) * Math.cos(lat2 * p) *
       Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
-    return 2 * R * Math.asin(Math.sqrt(a));
+    return 2 * R * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
   }
   // USGS GeoJSON feature -> alert or null. Near (<=1000km) or major (M7+).
   function quakeAlert(feature, place) {
@@ -435,9 +439,11 @@
   // ---- Favourite LGAs (saved on device, max 8) ----
   function favKey(p) { return p.state + '|' + p.name; }
   function isFavourite(list, place) {
-    return (list || []).some(function (p) { return favKey(p) === favKey(place); });
+    if (!place) return false;
+    return (list || []).some(function (p) { return p && favKey(p) === favKey(place); });
   }
   function toggleFavourite(list, place, max) {
+    if (!place || !place.name) return (list || []).slice();
     var out = (list || []).filter(function (p) { return favKey(p) !== favKey(place); });
     if (out.length === (list || []).length) { // was not saved -> add (newest first)
       out.unshift({ name: place.name, state: place.state, lat: place.lat, lon: place.lon, lga: true });
@@ -473,6 +479,7 @@
   // Responsive layout mode for phones, split-screen/floating panes,
   // tablets and foldable/flip devices (width in CSS px).
   function layoutMode(width) {
+    if (typeof width !== 'number' || !isFinite(width)) return 'phone';
     if (width < 420) return 'compact';      // floating window / narrow split pane
     if (width < 700) return 'phone';
     if (width < 1100) return 'tablet';      // tablet portrait / foldable open

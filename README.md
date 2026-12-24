@@ -109,7 +109,7 @@ platform/build-tools 36). A ready APK is in
 ## Tests
 
 ```bash
-node tests/test_core.js   # 44 tests: 774 LGAs, per-state counts, search,
+node tests/test_core.js   # 46 tests: 774 LGAs, per-state counts, search,
                           # parsing, advice, alert thresholds, night summary,
                           # USGS/GDACS relevance, MET Norway parsing/averaging/
                           # failure, AQI, rain outlook, moon phase, favourites, graph,
