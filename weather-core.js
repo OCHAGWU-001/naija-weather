@@ -54,7 +54,8 @@
   }
 
   function toUnit(celsius, unit) {
-    if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
+    // Infinity is not NaN: without the finite check it rendered "Infinity°C".
+    if (celsius === null || celsius === undefined || !isFinite(celsius)) return null;
     return unit === 'F' ? celsius * 9 / 5 + 32 : celsius;
   }
   function fmtTemp(celsius, unit) {
@@ -68,7 +69,7 @@
   }
   // Signed temperature *difference* (a gap, so no +32 offset in °F).
   function fmtTempDiff(diffC, unit) {
-    if (diffC === null || diffC === undefined || isNaN(diffC)) return '—';
+    if (diffC === null || diffC === undefined || !isFinite(diffC)) return '—';
     var v = unit === 'F' ? diffC * 9 / 5 : diffC;
     return (v > 0 ? '+' : '') + v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
   }

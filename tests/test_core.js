@@ -471,4 +471,13 @@ t('favourites + layout tolerate missing place / width', () => {
   assert.strictEqual(W.layoutMode(NaN), 'phone'); // used to fall through to 'wide'
   assert.strictEqual(W.layoutMode(undefined), 'phone');
 });
+t('non-finite temperatures render as missing, never Infinity°C', () => {
+  [Infinity, -Infinity].forEach(v => {
+    assert.strictEqual(W.toUnit(v, 'C'), null, String(v));
+    assert.strictEqual(W.fmtTemp(v, 'C'), '—', String(v));
+    assert.strictEqual(W.fmtTemp1(v, 'F'), '—', String(v));
+    assert.strictEqual(W.fmtTempDiff(v, 'C'), '—', String(v));
+  });
+  assert.strictEqual(W.fmtTemp(30, 'C'), '30°C'); // real values unaffected
+});
 console.log(`\n${n} tests passed`);
