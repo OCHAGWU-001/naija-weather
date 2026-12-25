@@ -1,5 +1,5 @@
-// Naija Weather UI v2.6 — every LGA, live Open-Meteo fetch + MET Norway
-// second-source check, air quality, favourites, offline cache, opt-in alerts.
+// Naija Weather UI — built from OCHAGWU World Weather resources, Nigeria-only:
+// state -> all 774 LGAs browse, live forecast, offline cache, opt-in alerts.
 (function () {
   'use strict';
   var W = window.WeatherCore;
@@ -8,19 +8,22 @@
   var place = null;
   try { place = JSON.parse(localStorage.getItem('nw-place') || 'null'); } catch (e) { place = null; }
   var hadSavedPlace = !!(place && place.name);
-  if (!place || !place.name) place = W.lgasOf('Lagos').filter(function (l) { return l.name === 'Ikeja'; })[0] || W.allLgas()[0];
-  var openState = place.state;
+  if (!place || !place.name || typeof place.lat !== 'number') {
+    place = W.citiesOf('Lagos').filter(function (c) { return c.name === 'Lagos Island'; })[0] || W.allCities()[0];
+  }
+  var openCountry = place.country || 'Lagos';
+  var manualOverride = false; // user picked a place this session: late GPS must not yank it away
   var forecast = null;
-  // Second source (MET Norway) + air quality load independently: if either
-  // fails, the app keeps working on Open-Meteo alone.
-  var second = { status: 'loading', data: null };
-  var air = { status: 'loading', data: null };
+  // Second source (MET Norway) + air quality: optional extras that must
+  // never block or break the main Open-Meteo forecast.
+  var second = { status: 'idle', data: null, key: '' }; // idle|loading|ok|unavailable
+  var air = null;
   var loadSeq = 0;
   var favourites = [];
   try { favourites = JSON.parse(localStorage.getItem('nw-favourites') || '[]'); } catch (e) { favourites = []; }
   if (!Array.isArray(favourites)) favourites = [];
   var settings = { morning: false, night: false, extreme: false, quake: false, storm: false };
-  try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('nw-settings') || '{}')); } catch (e) { /* keep defaults */ }
+  try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('nw-settings') || '{}')); } catch (e) { /* defaults */ }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   // ---- Landmark imagery (Wikipedia/Wikimedia, cached, signboard fallback) ----
@@ -81,124 +84,114 @@
       });
     });
   }
-  function cacheKey(c) { return 'nw-cache-' + c.state + '-' + c.name; }
+  function cacheKey(c) { return 'nw-cache-' + c.lat.toFixed(3) + ',' + c.lon.toFixed(3); }
   function timeOf(iso) { return iso ? iso.slice(11, 16) : '—'; }
   function dayName(dateIso, idx) {
     if (idx === 0) return 'Today';
     if (idx === 1) return 'Tomorrow';
-    return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-NG', { weekday: 'long' });
+    return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
   }
   function dateLabel(dateIso) {
-    return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
+    return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   }
-  // MET Norway times are UTC ISO; show them in WAT (UTC+1) like the rest.
-  function watTime(isoZ) {
-    if (!isoZ) return '—';
-    var d = new Date(isoZ);
-    if (isNaN(d)) return '—';
-    return ('0' + ((d.getUTCHours() + 1) % 24)).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2);
+
+  function selectPlace(p, source) {
+    if (source !== 'gps') manualOverride = true;
+    place = p; if (p.country) openCountry = p.country;
+    localStorage.setItem('nw-place', JSON.stringify(p));
+    renderPicker(); renderFavourites(); syncNative(); load();
   }
 
   function renderFavourites() {
-    var bar = $('favBar');
-    bar.hidden = !favourites.length;
-    $('favChips').innerHTML = favourites.map(function (p) {
-      var active = place.name === p.name && place.state === p.state;
-      return '<button class="lga' + (active ? ' active' : '') + '" data-name="' + esc(p.name) +
-        '" data-state="' + esc(p.state) + '">⭐ ' + esc(p.name) + ' <small>' + esc(p.state) + '</small></button>';
+    var box = $('favBox');
+    box.hidden = !favourites.length;
+    $('favourites').innerHTML = favourites.map(function (p, i) {
+      var active = W.isFavourite([place], p);
+      return '<button class="lga' + (active ? ' active' : '') + '" data-fav="' + i + '">' +
+        esc((p.emoji ? p.emoji + ' ' : '⭐ ') + p.name) +
+        (p.country ? ' <small>' + esc(p.country) + '</small>' : '') + '</button>';
     }).join('');
-    Array.prototype.forEach.call($('favChips').querySelectorAll('.lga'), function (el) {
-      el.addEventListener('click', function () {
-        var p = W.lgasOf(el.getAttribute('data-state')).filter(function (l) {
-          return l.name === el.getAttribute('data-name');
-        })[0];
-        if (p) selectPlace(p);
-      });
+    Array.prototype.forEach.call($('favourites').querySelectorAll('[data-fav]'), function (el) {
+      el.addEventListener('click', function () { selectPlace(favourites[+el.getAttribute('data-fav')]); });
     });
-    var btn = $('favBtn');
-    if (btn) btn.textContent = W.isFavourite(favourites, place) ? '★ Saved favourite' : '☆ Save favourite';
+    updateFavBtn();
   }
-
-  // Two-source panel: Open-Meteo vs MET Norway, difference + average.
-  function renderSourceCheck(f) {
-    var el = $('sourceCheck'); if (!el) return;
-    var openCell = '<div class="src"><div class="k">Open-Meteo</div><div class="v">' +
-      W.fmtTemp1(f.current.temp, unit) + '</div><div class="s">' + timeOf(f.current.time) + ' WAT</div></div>';
-    if (second.status === 'loading') {
-      el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
-        '<div class="src"><div class="k">MET Norway</div><div class="v">…</div><div class="s">checking second source</div></div></div>';
-      return;
-    }
-    if (second.status !== 'ok' || !second.data) {
-      el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
-        '<div class="src"><div class="k">MET Norway</div><div class="v">—</div>' +
-        '<div class="s">second source unavailable — showing Open-Meteo only</div></div></div>';
-      return;
-    }
-    var cmp = W.compareTemps(f.current.temp, second.data.temp);
-    var verdict = cmp.absDiff <= 1 ? '✅ Sources agree closely'
-      : cmp.absDiff <= 2.5 ? 'ℹ️ Small difference between sources — normal for forecast models'
-      : '⚠️ Sources differ a lot — treat the average as a guide';
-    el.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="srcrow">' + openCell +
-      '<div class="src"><div class="k">MET Norway</div><div class="v">' + W.fmtTemp1(second.data.temp, unit) +
-      '</div><div class="s">' + watTime(second.data.time) + ' WAT · model updated ' + watTime(second.data.updatedAt) + ' WAT</div></div>' +
-      '<div class="src"><div class="k">Difference</div><div class="v">' + W.fmtTempDiff(cmp.diff, unit) +
-      '</div><div class="s">MET Norway minus Open-Meteo</div></div>' +
-      '<div class="src avg"><div class="k">Average</div><div class="v">' + W.fmtTemp1(cmp.average, unit) +
-      '</div><div class="s">of both sources</div></div></div>' +
-      '<p class="srcnote">' + verdict + '. Different models, slightly different numbers — neither is a live thermometer.</p>';
-  }
-
-  function selectPlace(p) {
-    place = p; openState = p.state;
-    localStorage.setItem('nw-place', JSON.stringify(p));
-    renderPicker(); syncNative(); load();
+  function updateFavBtn() {
+    var btn = $('favBtn'); if (!btn) return;
+    var fav = W.isFavourite(favourites, place);
+    btn.textContent = fav ? '★ Favourite — tap to remove' : '☆ Save favourite';
   }
 
   function renderPicker() {
-    $('states').innerHTML = W.placesData().map(function (s) {
-      return '<button class="chip' + (s.state === openState ? ' active' : '') + '" data-state="' + esc(s.state) + '">' +
-        esc(s.state) + '<small>' + s.lgas.length + ' LGAs</small></button>';
+    var list = W.countries();
+    // Selected country first so it is visible without scrolling 37 state chips.
+    list = list.slice().sort(function (a, b) {
+      if (a.name === openCountry) return -1;
+      if (b.name === openCountry) return 1;
+      return a.name < b.name ? -1 : 1;
+    });
+    $('states').innerHTML = list.map(function (c) {
+      return '<button class="chip' + (c.name === openCountry ? ' active' : '') + '" data-country="' + esc(c.name) + '">' +
+        esc(c.emoji + ' ' + c.name) + '<small>' + c.cities.length + ' cities</small></button>';
     }).join('');
     Array.prototype.forEach.call($('states').querySelectorAll('.chip'), function (el) {
-      el.addEventListener('click', function () { openState = el.getAttribute('data-state'); renderPicker(); });
+      el.addEventListener('click', function () { openCountry = el.getAttribute('data-country'); renderPicker(); });
     });
-    showBanner('regionBanner', LM.stateCandidates(openState), { name: openState, state: openState });
-    var lgas = W.lgasOf(openState);
+    showBanner('regionBanner', LM.countryCandidates(openCountry), { name: openCountry, country: openCountry });
+    var cities = W.citiesOf(openCountry);
+    var country = W.countries().filter(function (c) { return c.name === openCountry; })[0];
     $('lgaBox').hidden = false;
-    $('lgaTitle').textContent = openState + ' — ' + lgas.length + ' LGAs, tap yours:';
-    $('lgas').innerHTML = lgas.map(function (l) {
-      var active = place.name === l.name && place.state === l.state;
-      return '<button class="lga' + (active ? ' active' : '') + '" data-name="' + esc(l.name) + '">' + esc(l.name) + '</button>';
+    $('lgaTitle').textContent = (country ? country.emoji + ' ' : '') + openCountry +
+      ' — ' + cities.length + ' LGAs, tap yours:';
+    $('lgas').innerHTML = cities.map(function (c, i) {
+      var active = place.name === c.name && place.country === c.country;
+      return '<button class="lga' + (active ? ' active' : '') + '" data-i="' + i + '">' + esc(c.name) + '</button>';
     }).join('');
     var thumbItems = [];
     Array.prototype.forEach.call($('lgas').querySelectorAll('.lga'), function (el) {
-      var lp = lgas.filter(function (l) { return l.name === el.getAttribute('data-name'); })[0];
-      if (lp) thumbItems.push({ el: el, candidates: LM.candidatesFor(lp) });
-      el.addEventListener('click', function () { if (lp) selectPlace(lp); });
+      var cp = cities[+el.getAttribute('data-i')];
+      if (cp) thumbItems.push({ el: el, candidates: LM.candidatesFor(cp) });
+      el.addEventListener('click', function () { selectPlace(cp); });
     });
     addThumbs($('lgas'), thumbItems);
-    renderFavourites();
-    renderSearch();
   }
 
+  // Worldwide search: bundled cities instantly + Open-Meteo geocoding for
+  // every other city/town/local area on Earth (debounced).
+  var searchTimer = null, searchSeq = 0;
   function renderSearch() {
-    var q = $('search').value;
+    var q = $('search').value.trim();
     var box = $('searchResults');
-    if (!q.trim()) { box.innerHTML = ''; return; }
-    var hits = W.searchPlaces(q, 40);
-    box.innerHTML = hits.length ? hits.map(function (l) {
-      return '<button class="lga" data-name="' + esc(l.name) + '" data-state="' + esc(l.state) + '">' +
-        esc(l.name) + ' <small>' + esc(l.state) + '</small></button>';
-    }).join('') : '<span class="muted">No LGA matches — try “Ikeja” or “Makurdi”.</span>';
-    Array.prototype.forEach.call(box.querySelectorAll('.lga'), function (el) {
-      el.addEventListener('click', function () {
-        var p = W.lgasOf(el.getAttribute('data-state')).filter(function (l) {
-          return l.name === el.getAttribute('data-name');
-        })[0];
-        if (p) { $('search').value = ''; selectPlace(p); }
-      });
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    var bundled = W.searchBundled(q, 12);
+    box.innerHTML = bundled.map(function (c, i) {
+      return '<button class="lga" data-kind="bundled" data-i="' + i + '">' +
+        esc(c.emoji + ' ' + c.name) + ' <small>' + esc(c.country) + '</small></button>';
+    }).join('') + '<span class="muted" id="geoStatus">Searching Nigerian places…</span>';
+    Array.prototype.forEach.call(box.querySelectorAll('[data-kind="bundled"]'), function (el) {
+      el.addEventListener('click', function () { $('search').value = ''; box.innerHTML = ''; selectPlace(bundled[+el.getAttribute('data-i')]); });
     });
+    var seq = ++searchSeq;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      fetch(W.buildGeocodeUrl(q, 10)).then(function (r) { return r.json(); }).then(function (data) {
+        if (seq !== searchSeq) return;
+        var hits = W.parseGeocode(data).filter(function(c){return c.country==='Nigeria';});
+        var st = $('geoStatus');
+        if (!hits.length) { if (st) st.textContent = bundled.length ? '' : 'No place matches — check the spelling.'; return; }
+        if (st) st.outerHTML = hits.map(function (c, i) {
+          return '<button class="lga" data-kind="geo" data-i="' + i + '">' +
+            esc(W.placeLabel(c)) + (c.admin2 && c.admin2 !== c.name ? ' <small>' + esc(c.admin2) + '</small>' : '') + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(box.querySelectorAll('[data-kind="geo"]'), function (el) {
+          el.addEventListener('click', function () { $('search').value = ''; box.innerHTML = ''; selectPlace(hits[+el.getAttribute('data-i')]); });
+        });
+      }).catch(function () {
+        if (seq !== searchSeq) return;
+        var st = $('geoStatus');
+        if (st) st.textContent = bundled.length ? '(online place search unavailable — 774 LGAs above)' : 'Online place search unavailable — check your connection.';
+      });
+    }, 350);
   }
 
   function render(f, note, warn) {
@@ -207,68 +200,55 @@
     document.body.classList.toggle('night', c.isDay === 0);
     $('hero').hidden = $('hourlyCard').hidden = $('dailyCard').hidden = false;
     $('empty').hidden = true;
-    $('cityName').textContent = f.city.name + ' LGA, ' + f.city.state + ' 🇳🇬';
-    $('updated').textContent = 'Updated ' + timeOf(c.time) + ' WAT · ' + dateLabel(c.time.slice(0, 10));
+    $('cityName').textContent = W.placeLabel(f.city);
+    $('updated').textContent = 'Local time ' + timeOf(c.time) + ' · ' + dateLabel(c.time.slice(0, 10)) +
+      (f.timezone ? ' · ' + f.timezone : '');
     $('temp').textContent = W.fmtTemp(c.temp, unit);
     $('condIcon').textContent = d.icon;
     $('cond').textContent = d.label + ' · feels like ' + W.fmtTemp(c.feelsLike, unit);
     $('hilo').textContent = 'H ' + W.fmtTemp(today.max, unit) + ' · L ' + W.fmtTemp(today.min, unit) +
       ' · Rain chance ' + (today.rainChance == null ? '—' : today.rainChance + '%');
     $('advice').innerHTML = W.advice(f).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('');
-    renderSourceCheck(f);
-    renderFavourites();
+    updateFavBtn();
+    renderAlerts(f);
+    renderCompare(f);
     var moon = W.moonPhase(new Date());
-    var daylight = W.daylightLabel(today.sunrise, today.sunset);
-    var airVal = air.status === 'ok' && air.data && air.data.usAqi != null
-      ? air.data.usAqi + ' · ' + W.aqiLabel(air.data.usAqi)
-      : (air.status === 'loading' ? '…' : '—');
-    var airSub = air.status === 'ok' && air.data
-      ? 'US AQI' + (air.data.pm25 != null ? ' · PM2.5 ' + Math.round(air.data.pm25) + ' µg/m³' : '') +
-        (air.data.dust != null && air.data.dust >= 50 ? ' · dust ' + Math.round(air.data.dust) + ' µg/m³' : '')
-      : (air.status === 'loading' ? 'checking…' : 'air quality unavailable');
+    var daylight = W.fmtDaylight(today.daylightSec);
     var details = [
-      ['🤒 Feels like', W.fmtTemp(c.feelsLike, unit), 'apparent temperature'],
-      ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%',
-        c.dewPoint == null ? '' : 'dew point ' + W.fmtTemp(c.dewPoint, unit)],
-      ['💨 Wind', Math.round(c.windKph) + ' km/h ' + W.compass(c.windDir),
-        c.gustKph == null ? '' : 'gusts ' + Math.round(c.gustKph) + ' km/h'],
-      ['🌡️ Pressure', c.pressure == null ? '—' : Math.round(c.pressure) + ' hPa', ''],
-      ['👁️ Visibility', c.visibilityM == null ? '—' : (c.visibilityM / 1000).toFixed(1) + ' km', ''],
-      ['☀️ UV index', c.uv == null ? '—' : c.uv.toFixed(1) + ' ' + W.uvLabel(c.uv),
-        today.uvMax == null ? '' : 'max today ' + today.uvMax.toFixed(1)],
-      ['😷 Air quality', airVal, airSub],
-      ['🌅 Sunrise', timeOf(today.sunrise), daylight ? 'daylight ' + daylight : ''],
-      ['🌇 Sunset', timeOf(today.sunset), ''],
-      [moon.icon + ' Moon', moon.name, moon.illumination + '% lit (estimate)']
+      ['🤔 Feels like', W.fmtTemp(c.feelsLike, unit)],
+      ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%'],
+      ['💨 Wind', Math.round(c.windKph) + ' km/h ' + W.compass(c.windDir)],
+      ['🌬️ Gusts', c.gustKph == null ? '—' : Math.round(c.gustKph) + ' km/h'],
+      ['🌡️ Pressure', c.pressure == null ? '—' : Math.round(c.pressure) + ' hPa'],
+      ['💦 Dew point', c.dewPoint == null ? '—' : W.fmtTemp(c.dewPoint, unit) +
+        (W.dewPointLabel(c.dewPoint) ? ' · ' + W.dewPointLabel(c.dewPoint) : '')],
+      ['👀 Visibility', c.visibilityM == null ? '—' :
+        (c.visibilityM >= 1000 ? (c.visibilityM / 1000).toFixed(c.visibilityM >= 10000 ? 0 : 1) + ' km' : Math.round(c.visibilityM) + ' m') +
+        ' · ' + W.visibilityLabel(c.visibilityM)],
+      ['☁️ Cloud cover', c.cloudCover == null ? '—' : Math.round(c.cloudCover) + '%'],
+      ['🌧️ Rain now', c.precipMm == null ? '—' : c.precipMm.toFixed(1) + ' mm' +
+        (c.precipChance == null ? '' : ' · ' + c.precipChance + '% chance')],
+      ['☀️ UV max today', today.uvMax == null ? '—' : today.uvMax.toFixed(1) + ' ' + W.uvLabel(today.uvMax)],
+      ['🌅 Sunrise', timeOf(today.sunrise)],
+      ['🌇 Sunset', timeOf(today.sunset) + (daylight ? ' · day ' + daylight : '')],
+      [moon.icon + ' Moon (calculated)', moon.name + ' · ' + Math.round(moon.illumination * 100) + '% lit']
     ];
     $('details').innerHTML = details.map(function (x) {
-      return '<div class="detail"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div>' +
-        (x[2] ? '<div class="s">' + x[2] + '</div>' : '') + '</div>';
+      return '<div class="detail"><div class="k">' + x[0] + '</div><div class="v">' + esc(x[1]) + '</div></div>';
     }).join('');
-    // Hourly temperature graph (SVG) + rain outlook line.
-    var graph = W.tempGraphPoints(f.hourly, 720, 120, 14);
-    $('tempGraph').innerHTML = graph
-      ? '<svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Temperature next 24 hours, ' +
-        W.fmtTemp(graph.min, unit) + ' to ' + W.fmtTemp(graph.max, unit) + '">' +
-        '<polyline points="' + graph.points + '" fill="none" stroke="#f5a623" stroke-width="3" stroke-linejoin="round"/></svg>' +
-        '<div class="graphlabels"><span>Now ' + W.fmtTemp(f.hourly[0].temp, unit) + '</span><span>High ' +
-        W.fmtTemp(graph.max, unit) + ' · Low ' + W.fmtTemp(graph.min, unit) + '</span><span>+24h ' +
-        W.fmtTemp(f.hourly[f.hourly.length - 1].temp, unit) + '</span></div>'
-      : '';
-    var outlook = W.rainOutlook(f.hourly, 12);
-    $('rainOutlook').textContent = '🌧️ Rain outlook (next 12h): ' +
-      (outlook.totalMm == null ? 'amount unavailable' : outlook.totalMm.toFixed(1) + ' mm expected') +
-      (outlook.maxChance == null ? '' : ' · max rain chance ' + outlook.maxChance + '%') +
-      (outlook.firstWetTime ? ' · first likely rain around ' + timeOf(outlook.firstWetTime) + ' WAT'
-        : ' · no rain likely');
+    renderAir();
+    renderRain(f);
+    renderGraph(f);
     $('hourly').innerHTML = f.hourly.map(function (h, i) {
       var hd = W.describe(h.code, h.isDay);
       return '<div class="hour"><div class="t">' + (i === 0 ? 'Now' : timeOf(h.time)) +
         '</div><div class="i" title="' + hd.label + '">' + hd.icon + '</div><div class="temp">' +
-        W.fmtTemp(h.temp, unit) + '</div><div class="rain">💧 ' +
-        (h.rainChance == null ? '—' : h.rainChance + '%') +
-        (h.precipMm != null && h.precipMm >= 0.1 ? '<br>' + h.precipMm.toFixed(1) + ' mm' : '') +
-        '</div></div>';
+        W.fmtTemp(h.temp, unit) + '</div>' +
+        (h.feelsLike == null ? '' : '<div class="mm">feels ' + W.fmtTemp(h.feelsLike, unit) + '</div>') +
+        '<div class="rain">💧 ' + (h.rainChance == null ? '—' : h.rainChance + '%') + '</div>' +
+        (h.precipMm == null ? '' : '<div class="mm">' + h.precipMm.toFixed(1) + ' mm</div>') +
+        (h.gustKph == null ? '' : '<div class="mm">gust ' + Math.round(h.gustKph) + ' km/h</div>') +
+        '</div>';
     }).join('');
     var lo = Math.min.apply(null, f.daily.map(function (x) { return x.min; }));
     var hi = Math.max.apply(null, f.daily.map(function (x) { return x.max; }));
@@ -277,65 +257,205 @@
       var xd = W.describe(x.code, 1);
       var left = ((x.min - lo) / span * 100).toFixed(1);
       var width = Math.max((x.max - x.min) / span * 100, 6).toFixed(1);
+      var extra = [];
+      if (x.feelsMax != null && x.feelsMin != null) extra.push('feels ' + W.fmtTemp(x.feelsMin, unit) + '–' + W.fmtTemp(x.feelsMax, unit));
+      if (x.precipSumMm != null) extra.push('rain ' + x.precipSumMm.toFixed(1) + ' mm');
+      if (x.gustMaxKph != null) extra.push('gusts to ' + Math.round(x.gustMaxKph) + ' km/h');
+      if (x.uvMax != null) extra.push('UV ' + x.uvMax.toFixed(0) + ' ' + W.uvLabel(x.uvMax).toLowerCase());
       return '<div class="day"><div class="d">' + dayName(x.date, i) + '<small>' + dateLabel(x.date) +
-        ' · ' + xd.label + '</small></div><div class="i">' + xd.icon + '</div>' +
+        ' · ' + xd.label + '</small>' +
+        (extra.length ? '<span class="extra">' + esc(extra.join(' · ')) + '</span>' : '') +
+        '</div><div class="i">' + xd.icon + '</div>' +
         '<div class="range"><span>' + W.fmtTemp(x.min, unit) + '</span><div class="bar"><i style="left:' +
         left + '%;width:' + width + '%"></i></div><span>' + W.fmtTemp(x.max, unit) + '</span></div>' +
-        '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') +
-        (x.precipMm != null && x.precipMm >= 0.1 ? '<small>' + x.precipMm.toFixed(1) + ' mm</small>' : '') +
-        (x.gustMaxKph != null ? '<small>gusts ' + Math.round(x.gustMaxKph) + ' km/h</small>' : '') +
-        '</div></div>';
+        '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') + '</div></div>';
     }).join('');
     setStatus(note || '', warn);
-    if (window.NaijaNative && window.NaijaNative.setWidget) {
-      try { window.NaijaNative.setWidget(JSON.stringify(W.widgetSummary(f, unit))); } catch (e) {}
+    pushWidget(f);
+  }
+  // In-app severe-weather banner (same thresholds as opt-in alerts).
+  function renderAlerts(f) {
+    var box = $('alertsBox');
+    var alerts = [];
+    try { alerts = W.extremeAlerts(f, air); } catch (e) { alerts = []; }
+    box.hidden = !alerts.length;
+    box.innerHTML = alerts.map(function (a) {
+      return '<div class="alert"><strong>' + esc(a.title) + '</strong><br>' + esc(a.body) + '</div>';
+    }).join('');
+  }
+  // Two-source temperature check: Open-Meteo vs MET Norway.
+  function renderCompare(f) {
+    var box = $('sourceCompare'); if (!box) return;
+    var omTemp = f && f.current ? f.current.temp : null;
+    if (second.status === 'ok' && second.data) {
+      var cmp = W.compareSources(omTemp, second.data.temp);
+      var metTime = second.data.validTime ? second.data.validTime.slice(11, 16) + ' UTC' : '';
+      var upd = second.data.updatedAt ? second.data.updatedAt.slice(0, 10) + ' ' +
+        second.data.updatedAt.slice(11, 16) + ' UTC' : '';
+      box.innerHTML = '<h4>🌡️ Two-source temperature check</h4><div class="compare-grid">' +
+        '<div class="cell"><div class="k">Open-Meteo</div><div class="v">' + W.fmtTemp1(cmp.first, unit) + '</div></div>' +
+        '<div class="cell"><div class="k">MET Norway</div><div class="v">' + W.fmtTemp1(cmp.second, unit) + '</div></div>' +
+        '<div class="cell"><div class="k">Difference</div><div class="v">' + W.fmtDiff(cmp.diff, unit) + '</div></div>' +
+        '<div class="cell avg"><div class="k">Average of both</div><div class="v">' + W.fmtTemp1(cmp.average, unit) + '</div></div>' +
+        '</div><p class="note">Two independent free forecasts for the same place — small differences (1–3°) are normal between weather models. ' +
+        'MET Norway value for ' + esc(metTime) + (upd ? ', model updated ' + esc(upd) : '') +
+        '. Data from <a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0); main forecast by Open-Meteo.</p>';
+    } else if (second.status === 'loading') {
+      box.innerHTML = '<h4>🌡️ Two-source temperature check</h4><p class="note">Open-Meteo: <strong>' +
+        W.fmtTemp1(omTemp, unit) + '</strong> · checking second source (MET Norway)…</p>';
+    } else if (second.status === 'unavailable') {
+      box.innerHTML = '<h4>🌡️ Two-source temperature check</h4><p class="note">Open-Meteo: <strong>' +
+        W.fmtTemp1(omTemp, unit) + '</strong> · second source unavailable right now — showing Open-Meteo only. ' +
+        'Data from MET Norway (CC BY 4.0) when reachable.</p>';
+    } else {
+      box.innerHTML = '';
     }
   }
+  function renderAir() {
+    var box = $('airBox'); if (!box) return;
+    if (!air) { box.innerHTML = ''; return; }
+    var cells = [];
+    if (air.euAqi != null) cells.push(['🍃 Air quality (EU AQI)', Math.round(air.euAqi) + ' · ' + W.aqiLabelEU(air.euAqi)]);
+    if (air.usAqi != null) cells.push(['🇺🇸 US AQI', Math.round(air.usAqi) + ' · ' + W.aqiLabelUS(air.usAqi)]);
+    if (air.pm25 != null) cells.push(['😷 PM2.5', air.pm25.toFixed(1) + ' µg/m³']);
+    if (air.pm10 != null) cells.push(['🌫️ PM10', air.pm10.toFixed(1) + ' µg/m³']);
+    if (air.dust != null) cells.push(['🏜️ Dust', air.dust.toFixed(1) + ' µg/m³']);
+    if (!cells.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="air-head">🍃 Air quality <small class="muted">(modelled estimate, Open-Meteo/CAMS — not a street sensor)</small></div>' +
+      '<div class="details" style="margin-top:0">' + cells.map(function (x) {
+        return '<div class="detail"><div class="k">' + x[0] + '</div><div class="v">' + esc(x[1]) + '</div></div>';
+      }).join('') + '</div>';
+  }
+  function renderRain(f) {
+    var card = $('rainCard');
+    var outlook = W.rainOutlook(f.minutely, f.current.time);
+    if (!outlook) { card.hidden = true; return; }
+    card.hidden = false;
+    $('rainText').textContent = outlook.text +
+      (outlook.totalMm > 0 ? ' Total next 4h ≈ ' + outlook.totalMm.toFixed(1) + ' mm.' : '');
+    var peak = Math.max(outlook.peakMm, 0.5);
+    $('rainBars').innerHTML = outlook.entries.map(function (m, i) {
+      var v = typeof m.precipMm === 'number' ? m.precipMm : 0;
+      var h = Math.max(3, Math.round(v / peak * 62));
+      var label = i % 4 === 0 ? timeOf(m.time) : '';
+      return '<div class="rb' + (v < 0.1 ? ' dry' : '') + '" title="' + timeOf(m.time) + ' · ' +
+        v.toFixed(2) + ' mm"><i style="height:' + h + 'px"></i><span>' + label + '</span></div>';
+    }).join('');
+  }
+  function renderGraph(f) {
+    var box = $('hourlyGraph');
+    var g = W.hourlyGraphPoints(f.hourly, 720, 150, 26);
+    if (!g) { box.innerHTML = ''; return; }
+    var area = g.points[0].x + ',138 ' + g.polyline + ' ' +
+      g.points[g.points.length - 1].x + ',138';
+    var labels = g.points.map(function (p, i) {
+      if (i % 3 !== 0 && i !== g.points.length - 1) return '';
+      return '<text x="' + p.x + '" y="' + Math.max(12, p.y - 8) +
+        '" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">' +
+        W.fmtTemp(p.temp, unit) + '</text>';
+    }).join('');
+    box.innerHTML = '<svg viewBox="0 0 720 150" role="img" aria-label="Hourly temperature graph, ' +
+      W.fmtTemp(g.min, unit) + ' to ' + W.fmtTemp(g.max, unit) + '">' +
+      '<polygon points="' + area + '" fill="rgba(55,182,255,.22)"></polygon>' +
+      '<polyline points="' + g.polyline + '" fill="none" stroke="#f5a623" stroke-width="3" ' +
+      'stroke-linejoin="round" stroke-linecap="round"></polyline>' + labels + '</svg>' +
+      '<p class="muted small">Temperature next 24h: ' + W.fmtTemp(g.min, unit) + ' – ' +
+      W.fmtTemp(g.max, unit) + ' (Open-Meteo)</p>';
+  }
+  function pushWidget(f) {
+    try {
+      var s = W.widgetSummary(f, unit);
+      if (window.OchagwuNative && window.OchagwuNative.setWidget) {
+        window.OchagwuNative.setWidget(JSON.stringify(s));
+      }
+      if (window.ochagwuDesktop && window.ochagwuDesktop.setWidget) {
+        window.ochagwuDesktop.setWidget(s);
+      }
+    } catch (e) { /* widget bridge absent on plain web */ }
+  }
+  function applyLayout() {
+    document.body.dataset.layout = W.layoutMode(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener('resize', applyLayout);
+  window.addEventListener('orientationchange', applyLayout);
+  applyLayout();
 
   function setStatus(msg, warn) {
     $('status').textContent = msg;
     $('status').className = 'status' + (warn ? ' warn' : '');
   }
 
-  function load() {
-    var c = place;
-    var seq = ++loadSeq;
-    second = { status: 'loading', data: null };
-    air = { status: 'loading', data: null };
-    $('hero').hidden = false;
-    showBanner('heroBanner', LM.candidatesFor(c), c);
-    setStatus('Fetching live weather for ' + c.name + ' LGA, ' + c.state + '…');
-    // Second source + air quality: independent, never block the forecast.
-    fetch(W.buildMetUrl(c)).then(function (r) {
+  function fetchWithTimeout(url, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url);
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms || 9000);
+    return fetch(url, { signal: ctrl.signal }).then(function (r) {
+      clearTimeout(timer); return r;
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  // Second source: cached per place (MET terms: do not poll before expiry;
+  // 30 min minimum here, longer if the Expires header says so).
+  function loadSecond(c, seq) {
+    var key = 'nw-met-' + c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
+    second = { status: 'loading', data: null, key: key };
+    if (forecast) renderCompare(forecast);
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { cached = null; }
+    if (cached && cached.data && cached.expiresAt > Date.now()) {
+      second = { status: 'ok', data: cached.data, key: key };
+      if (forecast && seq === loadSeq) renderCompare(forecast);
+      return;
+    }
+    fetchWithTimeout(W.buildMetUrl(c), 9000).then(function (r) {
       if (!r.ok) throw new Error('MET Norway HTTP ' + r.status);
+      var expires = Date.parse(r.headers.get('expires') || '');
+      return r.json().then(function (data) { return { data: data, expires: expires }; });
+    }).then(function (res) {
+      var parsed = W.parseMet(res.data);
+      var until = Math.max(isNaN(res.expires) ? 0 : res.expires, Date.now() + 30 * 60000);
+      try { localStorage.setItem(key, JSON.stringify({ data: parsed, expiresAt: until })); } catch (e) { /* full */ }
+      if (seq !== loadSeq) return;
+      second = { status: 'ok', data: parsed, key: key };
+      if (forecast) renderCompare(forecast);
+    }).catch(function () {
+      if (seq !== loadSeq) return;
+      // Graceful failure: app keeps working on Open-Meteo alone. A stale
+      // cached MET value is better than none, and is labelled by its time.
+      second = cached && cached.data
+        ? { status: 'ok', data: cached.data, key: key }
+        : { status: 'unavailable', data: null, key: key };
+      if (forecast) renderCompare(forecast);
+    });
+  }
+  function loadAir(c, seq) {
+    air = null;
+    fetchWithTimeout(W.buildAirUrl(c), 9000).then(function (r) {
+      if (!r.ok) throw new Error('air HTTP ' + r.status);
       return r.json();
     }).then(function (data) {
       if (seq !== loadSeq) return;
-      second = { status: 'ok', data: W.parseMetForecast(data) };
-      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) renderSourceCheck(forecast);
+      air = W.parseAir(data);
+      if (forecast) { renderAir(); renderAlerts(forecast); }
     }).catch(function () {
       if (seq !== loadSeq) return;
-      second = { status: 'unavailable', data: null };
-      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) renderSourceCheck(forecast);
+      air = null; // air panel simply stays hidden; forecast unaffected
+      if (forecast) renderAir();
     });
-    fetch(W.buildAirDisplayUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
+  }
+
+  function load() {
+    var c = place;
+    var seq = ++loadSeq;
+    $('hero').hidden = false;
+    showBanner('heroBanner', LM.candidatesFor(c), c);
+    setStatus('Fetching live weather for ' + W.placeLabel(c) + '…');
+    loadSecond(c, seq);
+    loadAir(c, seq);
+    fetchWithTimeout(W.buildUrl(c),12000).then(function (r) { return r.json(); }).then(function (data) {
       if (seq !== loadSeq) return;
-      var parsed = W.parseAir(data);
-      air = parsed ? { status: 'ok', data: parsed } : { status: 'unavailable', data: null };
-      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) {
-        render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
-      }
-    }).catch(function () {
-      if (seq !== loadSeq) return;
-      air = { status: 'unavailable', data: null };
-      if (forecast && forecast.city.name === c.name && forecast.city.state === c.state) {
-        render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
-      }
-    });
-    fetch(W.buildUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
       var f = W.parseForecast(data, c);
-      try { localStorage.setItem(cacheKey(c), JSON.stringify(f)); } catch (e) { /* storage full */ }
-      if (seq === loadSeq) render(f, '✅ Live forecast for ' + c.name + ' LGA (Open-Meteo + MET Norway check).');
+      try { localStorage.setItem(cacheKey(c), JSON.stringify(f)); } catch (e) { /* full */ }
+      render(f, '✅ Live forecast for ' + c.name + ' (Open-Meteo + MET Norway check, local timezone).');
       syncNative();
     }).catch(function (err) {
       if (seq !== loadSeq) return;
@@ -343,9 +463,9 @@
       try { cached = JSON.parse(localStorage.getItem(cacheKey(c)) || 'null'); } catch (e) { cached = null; }
       if (cached) {
         render(cached, '📴 Live update unavailable (' + err.message + ') — showing your last saved ' +
-          c.name + ' forecast from ' + timeOf(cached.current.time) + ' WAT.', true);
+          c.name + ' forecast.', true);
       } else {
-        $('hourlyCard').hidden = $('dailyCard').hidden = true;
+        $('hourlyCard').hidden = $('dailyCard').hidden = $('rainCard').hidden = true;
         $('empty').hidden = false;
         $('emptyMsg').textContent = 'We could not reach the weather service for ' + c.name +
           ' (' + err.message + '). Check your connection and tap Try again — once a forecast loads, ' +
@@ -355,11 +475,10 @@
     });
   }
 
-  // ---- Notification settings (opt-in) ----
   function syncNative() {
     var payload = JSON.stringify({ settings: settings, place: place });
-    if (window.NaijaNative && window.NaijaNative.setSettings) {
-      try { window.NaijaNative.setSettings(payload); } catch (e) { /* bridge absent */ }
+    if (window.OchagwuNative && window.OchagwuNative.setSettings) {
+      try { window.OchagwuNative.setSettings(payload); } catch (e) { /* bridge absent */ }
     }
   }
   function saveSettings() {
@@ -367,7 +486,7 @@
     syncNative();
     var on = Object.keys(settings).filter(function (k) { return settings[k]; });
     $('setStatus').textContent = on.length
-      ? 'On: ' + on.join(', ') + ' for ' + place.name + ' LGA. Tap “Enable notifications” once to allow permission.'
+      ? 'On: ' + on.join(', ') + ' for ' + place.name + '. Tap “Enable notifications” once to allow permission.'
       : 'All notifications off.';
   }
   [['setMorning', 'morning'], ['setNight', 'night'], ['setExtreme', 'extreme'], ['setQuake', 'quake'], ['setStorm', 'storm']]
@@ -377,8 +496,8 @@
       el.addEventListener('change', function () { settings[pair[1]] = el.checked; saveSettings(); });
     });
   $('enableBtn').addEventListener('click', function () {
-    if (window.NaijaNative && window.NaijaNative.requestPermission) {
-      window.NaijaNative.requestPermission();
+    if (window.OchagwuNative && window.OchagwuNative.requestPermission) {
+      window.OchagwuNative.requestPermission();
       $('setStatus').textContent = 'Permission requested — allow notifications so alerts can reach you.';
     } else if ('Notification' in window) {
       Notification.requestPermission().then(function (p) {
@@ -399,17 +518,18 @@
     saveSettings();
   });
 
-  if (window.NaijaNative && window.NaijaNative.enterFloating) {
-    var fb = $('floatBtn'); fb.hidden = false;
-    fb.addEventListener('click', function () { try { window.NaijaNative.enterFloating(); } catch (e) {} });
-  }
-  $('favBtn').addEventListener('click', function () {
-    favourites = W.toggleFavourite(favourites, place);
-    try { localStorage.setItem('nw-favourites', JSON.stringify(favourites)); } catch (e) {}
-    renderFavourites();
-  });
   $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
+  // Float: user-enabled operable floating window (Android freeform).
+  // Only shown in the Android app; never auto-enters on minimize.
+  if (window.OchagwuNative && window.OchagwuNative.floatWindow) {
+    $('floatBtn').hidden = false;
+    $('floatBtn').addEventListener('click', function () {
+      var ok = false;
+      try { ok = window.OchagwuNative.floatWindow(); } catch (e) { ok = false; }
+      if (!ok) $('status').textContent = 'Floating window is not supported on this device — split-screen still works from Recents.';
+    });
+  }
   $('retryBtn').addEventListener('click', load);
   $('unitBtn').textContent = '°' + unit;
   $('unitBtn').addEventListener('click', function () {
@@ -419,27 +539,60 @@
     if (forecast) render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
   });
 
+  $('favBtn').addEventListener('click', function () {
+    favourites = W.toggleFavourite(favourites, place, 12);
+    try { localStorage.setItem('nw-favourites', JSON.stringify(favourites)); } catch (e) { /* full */ }
+    renderFavourites();
+  });
 
-  // ---- Location: first-open prompt + "Use my location" (GPS / device location) ----
+
+  // ---- Location: GPS auto-pickup on every opening (once allowed) ----
+  // Isaac, 25 Dec 2026: pick up the device GPS automatically — do not
+  // blindly reuse the previous/manual place. Manual search/browse and
+  // favourites still work and win for the rest of the session; if GPS
+  // is denied/unavailable we fall back to the saved/manual place.
   function locationStatus(msg) { var el = $('status'); if (el) el.textContent = msg; }
-  function useMyLocation(done) {
-    if (!navigator.geolocation) { locationStatus('Location is not available on this device — please choose your location below.'); if (done) done(false); return; }
-    locationStatus('📍 Finding your location… allow location access if asked.');
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      var near = W.nearestPlace(pos.coords.latitude, pos.coords.longitude);
-      try { localStorage.setItem('nw-location-asked', 'granted'); } catch (e) {}
-      if (near && near.place) {
-        selectPlace(near.place);
-        locationStatus('📍 Showing weather for your nearest location: ' + near.place.name + (near.place.state ? ', ' + near.place.state : (near.place.country ? ', ' + near.place.country : '')) + ' (' + Math.round(near.distanceKm) + ' km away).');
-        if (done) done(true);
-      } else { locationStatus('Could not match your location — please choose below.'); if (done) done(false); }
-    }, function () {
-      try { localStorage.setItem('nw-location-asked', 'denied'); } catch (e) {}
-      locationStatus('Location access was not allowed — please select your location below. Search your LGA or tap your state.');
-      var search = $('search'); if (search) { search.scrollIntoView({behavior:'smooth', block:'center'}); search.focus(); }
+  function useMyLocation(done, opts) {
+    opts = opts || {};
+    function fallback(msg) {
+      locationStatus(msg);
+      if (opts.loadFallback) load(); // saved/manual place, never a blank app
       if (done) done(false);
-    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+    }
+    if (!navigator.geolocation) {
+      fallback('Location is not available on this device — showing your saved place. Search your LGA or tap your state below.');
+      return;
+    }
+    locationStatus('📍 Picking up your device location (GPS)… allow location access if asked.');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var near = W.nearestPlace(lat, lon);
+      try { localStorage.setItem('nw-location-asked', 'granted'); } catch (e) {}
+      if (opts.auto && manualOverride) { if (done) done(false); return; }
+      if (near && near.place) {
+        // Far from every listed city (e.g. Bauchi): forecast the exact
+        // GPS coordinates, never a distant city's weather.
+        var tz = near.place.timezone;
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) {}
+        selectPlace({ name: 'My location', admin1: 'near ' + near.place.name,
+          country: near.place.country, emoji: '📍', lat: lat, lon: lon, timezone: tz }, 'gps');
+        locationStatus('📍 Precise GPS location picked up automatically — showing weather for exactly where you are (nearest LGA: ' +
+          near.place.name + ', ' + Math.round(near.distanceKm) + ' km away).');
+        if (done) done(true);
+      } else {
+        fallback('Could not match your GPS location — showing your saved place. Please choose below if needed.');
+      }
+    }, function (err) {
+      if (err && err.code === 1) { // permission denied: remember, manual still works
+        try { localStorage.setItem('nw-location-asked', 'denied'); } catch (e) {}
+        fallback('Location access was not allowed — showing your saved place. Search your LGA, tap your state, or tap “Use my location” to try again.');
+        if (!opts.auto) { var s = $('search'); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'center' }); s.focus(); } }
+      } else { // timeout/unavailable: keep permission, retry next opening
+        fallback('GPS could not get a fix right now — showing your saved place. Tap “Use my location” to retry, or choose manually below.');
+      }
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   }
+
 
   function showWelcomeBanner() {
     if ($('welcomeBanner')) return;
@@ -456,15 +609,15 @@
     card.id = 'welcomeBanner';
     card.style.cssText = 'margin:14px 0;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#f5a623,#ff7a59);color:#111827;box-shadow:0 12px 30px rgba(245,166,35,.35)';
     card.innerHTML = '<div style="font-size:20px;font-weight:900">👋 ' + greet + ', welcome to Naija Weather!</div>' +
-      '<div style="margin-top:6px;line-height:1.55">We are glad you are here. This is your trusted Nigerian weather companion. ' + line + '</div>' +
+      '<div style="margin-top:6px;line-height:1.55">We are glad you are here. This is your trusted weather companion, for every Nigerian LGA. ' + line + '</div>' +
       '<div style="margin-top:8px;font-size:13px;font-weight:700">With love, Isaac Ochagwu Ijachi 💛</div>';
     var search = $('search');
     if (search && search.parentNode) search.parentNode.insertBefore(card, search);
     else document.body.insertBefore(card, document.body.firstChild);
   }
-  function showLocationPrompt() {
+  function startLocation() {
     var asked = null; try { asked = localStorage.getItem('nw-location-asked'); } catch (e) {}
-    // "Use my location" button beside search, always available.
+    // "Use my location" button beside search, always available (manual retry).
     var search = $('search');
     if (search && !$('locBtn')) {
       var btn = document.createElement('button');
@@ -473,21 +626,42 @@
       btn.addEventListener('click', function () { useMyLocation(); });
       search.parentNode.insertBefore(btn, search.nextSibling);
     }
-    if (hadSavedPlace || asked) return; // only prompt on first opening
+    // GPS auto-pickup: permission already granted (remembered, or the
+    // browser Permissions API says so) -> fresh GPS fix on EVERY opening,
+    // not the blind previous/manual place. Saved place loads only as
+    // fallback if GPS fails. Denied/manual choice is respected (no nag
+    // prompt) and the button above can retry any time.
+    if (asked === 'granted') { useMyLocation(null, { auto: true, loadFallback: true }); return; }
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
+        if (st.state === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
+        else if (st.state === 'prompt' && !asked && !hadSavedPlace) showLocationPrompt();
+        else load();
+      }).catch(function () {
+        if (!asked && !hadSavedPlace) showLocationPrompt(); else load();
+      });
+      return;
+    }
+    if (!asked && !hadSavedPlace) { showLocationPrompt(); return; }
+    load(); // denied/manual/saved: fallback place, button retries GPS
+  }
+  function showLocationPrompt() {
     var overlay = document.createElement('div');
     overlay.id = 'locPrompt';
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(5,10,25,.72);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
-    overlay.innerHTML = '<div style="background:#fff;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
+    overlay.innerHTML = '<div style="background:#e8f0f6;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
       '<div style="font-size:44px">📍</div><h2 style="margin:10px 0">Welcome to Naija Weather!</h2>' +
       '<p style="line-height:1.55">We are so glad you are here — enjoy your day, and always check your weather before you step out! Allow location access and we will automatically show the weather where you are, no need to search. Your location is only used to find your nearest forecast place.</p>' +
       '<button id="locAllow" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Allow location access</button>' +
-      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #d1d5db;border-radius:14px;background:#fff;font-weight:700;cursor:pointer">Choose my location myself</button>' +
+      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #c3d2de;border-radius:14px;background:#eef4f8;font-weight:700;cursor:pointer">Choose my location myself</button>' +
       '<p style="color:#6b7280;font-size:13px">Developed by Isaac Ochagwu Ijachi</p></div>';
     document.body.appendChild(overlay);
-    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(); });
+    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(null, { loadFallback: true }); });
     $('locManual').addEventListener('click', function () {
       try { localStorage.setItem('nw-location-asked', 'manual'); } catch (e) {}
+      manualOverride = true;
       overlay.remove();
+      load();
       locationStatus('Please select your location below. Search your LGA or tap your state.');
       var s2 = $('search'); if (s2) { s2.scrollIntoView({behavior:'smooth', block:'center'}); s2.focus(); }
     });
@@ -542,10 +716,10 @@
   setInterval(applyChristmasTheme, 60 * 60 * 1000);
 
   renderPicker();
+  renderFavourites();
   showWelcomeBanner();
-  showLocationPrompt();
   saveSettings();
-  load();
+  startLocation(); // GPS auto-pickup first; saved/manual place is fallback
 
   // Web good-night: while this page stays open, fire once at 21:00 browser-local
   // time (Android app does this in the background in the place's timezone).

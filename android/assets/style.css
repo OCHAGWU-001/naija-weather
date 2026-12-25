@@ -1,8 +1,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--ink:#0b2239;--muted:#4a6a86;--card:rgba(255,255,255,.82);--line:rgba(11,60,100,.12);
+:root{--ink:#0b2239;--muted:#4a6a86;--card:rgba(216,231,242,.94);--line:rgba(11,60,100,.12);
 --green:#008751;--amber:#f5a623;--radius:20px;--shadow:0 18px 45px rgba(4,47,80,.18)}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
-min-height:100vh;background:linear-gradient(180deg,#7ec8f7 0%,#bfe6fb 42%,#eaf7ee 100%)}
+min-height:100vh;background:linear-gradient(180deg,#67b4ea 0%,#9fd2f2 42%,#d3e8d5 100%)}
 body.night{background:linear-gradient(180deg,#0a1e3c 0%,#12325e 55%,#1b4a5e 100%);color:#eaf4ff}
 body.night{--card:rgba(13,38,66,.85);--muted:#a9c4de;--line:rgba(255,255,255,.14)}
 .sky{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
@@ -80,7 +80,7 @@ footer a{color:inherit}
 .picker h4{margin:14px 0 10px;font-size:16px}
 .states{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin}
 .lgas{display:flex;flex-wrap:wrap;gap:8px}
-.lga{border:1px solid var(--line);background:rgba(255,255,255,.55);color:inherit;
+.lga{border:1px solid var(--line);background:rgba(222,236,246,.8);color:inherit;
 padding:9px 14px;border-radius:999px;font-weight:700;cursor:pointer}
 body.night .lga{background:rgba(255,255,255,.08)}
 .lga small{color:var(--muted);font-weight:600}
@@ -120,55 +120,63 @@ border-top:4px dashed #ffd94d}
 .lga.has-thumb{display:inline-flex;align-items:center;gap:8px;padding-left:8px}
 .lga .thumb{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:0 0 auto}
 
-/* v2.3 responsive: floating/split panes, phones, tablets, foldables, desktop */
-.wrap{max-width:1240px}
-@media(max-width:419px){ /* floating window / narrow split-screen pane */
-  .wrap{padding:12px 10px 24px}.logo{font-size:30px}h1{font-size:24px}
-  .brand p{display:none}.card{padding:14px;border-radius:14px}
-  .bigtemp{font-size:56px}.hero h2{font-size:21px}.landmark img{height:110px}
-  .details{grid-template-columns:repeat(2,1fr)}.day{grid-template-columns:1fr .4fr 1fr}
-  .day .rain{display:none}.pill{padding:8px 11px}}
-@media(min-width:700px) and (max-width:1099px){ /* tablet portrait / foldable open */
-  .wrap{padding:30px 26px 44px}.details{grid-template-columns:repeat(3,1fr)}
-  .landmark img{height:300px}.states{flex-wrap:wrap;overflow-x:visible}}
-@media(min-width:1100px){ /* tablet landscape / foldable wide / Windows */
-  .wrap{padding:34px 30px 48px}.details{grid-template-columns:repeat(6,1fr)}
-  .landmark img{height:340px}.states{flex-wrap:wrap;overflow-x:visible}
-  .hero-main{grid-template-columns:1.2fr .8fr}}
-@media(max-height:420px){ /* flip/foldable half-open, short floating pane */
-  .landmark img{height:90px}.bigtemp{font-size:52px}.wrap{padding-top:12px}}
+/* ---- v1.3 responsive: split-screen, floating/PiP, foldable/flip, tablet, desktop ---- */
+.wrap{width:100%}
+@media(min-width:901px){.wrap{max-width:1180px;padding:34px 30px 48px}
+ .details{grid-template-columns:repeat(6,1fr)} .landmark img{height:300px}}
+@media(min-width:601px) and (max-width:900px){.wrap{max-width:860px;padding:24px 22px 40px}
+ .hero-main{grid-template-columns:1.1fr .9fr} .details{grid-template-columns:repeat(3,1fr)}
+ .landmark img{height:240px}}
+@media(max-width:600px){.wrap{padding:18px 12px 32px} .card{padding:16px;border-radius:16px}
+ header{gap:8px} .logo{font-size:34px}}
+/* Narrow split-screen half / floating window / PiP-sized window */
+@media(max-width:420px){.wrap{padding:10px 8px 20px} .brand p{display:none} h1{font-size:21px}
+ .logo{font-size:26px} .card{padding:12px;margin-bottom:10px} .hero h2{font-size:21px}
+ .bigtemp{font-size:52px} .cond-icon{font-size:38px} .cond{font-size:16px}
+ .landmark img{height:110px} .details{grid-template-columns:repeat(2,1fr)}
+ .day{grid-template-columns:1fr .4fr 1fr} .day .rain{display:none} .pill{padding:8px 11px}}
+@media(max-width:300px){.picker,.settings,footer,.searchbar{display:none}
+ .bigtemp{font-size:42px} .advice li{padding:8px 10px}}
+@media(orientation:landscape) and (max-height:500px){.landmark img{height:120px}
+ .wrap{padding-top:12px} .bigtemp{font-size:56px}}
+body[data-layout="desktop"] .hourly,body[data-layout="tablet"] .hourly{flex-wrap:wrap;overflow-x:visible}
 
-/* v2.4: two-source check, favourites, temp graph, richer detail tiles */
-.favbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 2px 12px}
-.fav-label{font-weight:800;color:var(--muted)}
-.favchips{display:flex;gap:8px;flex-wrap:wrap}
-.favbtn{margin-top:12px;padding:8px 14px;font-size:14px}
-.sourcecheck{margin-top:20px;border:1px solid rgba(0,135,81,.35);background:rgba(0,135,81,.07);
-border-radius:16px;padding:16px}
-body.night .sourcecheck{background:rgba(0,200,130,.08)}
-.sourcecheck h4{font-size:16px;margin-bottom:12px}
-.srcrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
-.src{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;background:var(--card)}
-.src .k{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
-.src .v{font-size:26px;font-weight:800;margin-top:4px}
-.src .s,.detail .s{font-size:12px;font-weight:650;color:var(--muted);margin-top:3px;line-height:1.4}
-.src.avg{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
-.srcnote{margin-top:10px;color:var(--muted);font-weight:650;font-size:13px;line-height:1.5}
-.detail .v{font-size:18px}
-.tempgraph svg{width:100%;height:110px;display:block}
-.graphlabels{display:flex;justify-content:space-between;color:var(--muted);
-font-weight:700;font-size:13px;margin:4px 2px 10px}
-.rainoutlook{margin-bottom:12px;line-height:1.5}
-.day .rain small{display:block;color:var(--muted);font-weight:650;font-size:12px}
-@media(max-width:419px){.src .v{font-size:21px}.tempgraph svg{height:80px}}
+/* ---- v1.5: two-source check, air quality, rain outlook, graph, favourites ---- */
+.compare{margin-top:18px;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:rgba(20,121,201,.07)}
+body.night .compare{background:rgba(20,121,201,.14)}
+.compare h4{font-size:15px;margin-bottom:10px}
+.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.compare .cell{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:var(--card)}
+.compare .cell .k{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.compare .cell .v{font-size:22px;font-weight:800;margin-top:3px}
+.compare .cell.avg{outline:2px solid var(--green)}
+.compare .note{margin-top:10px;font-size:13px;color:var(--muted);font-weight:600;line-height:1.5}
+.compare .note a{color:inherit}
+.alerts{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+.alerts .alert{background:rgba(245,166,35,.16);border:1px solid rgba(245,166,35,.55);border-radius:14px;padding:11px 14px;font-weight:650;line-height:1.45}
+.fav-btn{margin-top:12px}
+#favBox{margin-bottom:16px}
+.airbox{margin-top:14px}
+.airbox .air-head{font-weight:800;margin-bottom:8px}
+.rain-text{font-weight:750;font-size:17px;margin-bottom:12px}
+.rain-bars{display:flex;align-items:flex-end;gap:4px;height:84px;border-bottom:2px solid var(--line);padding:0 2px}
+.rain-bars .rb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.rain-bars .rb i{display:block;width:100%;max-width:34px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#37b6ff,#1479c9);min-height:2px}
+.rain-bars .rb.dry i{background:rgba(120,160,190,.3)}
+.rain-bars .rb span{font-size:10px;font-weight:700;color:var(--muted);margin-top:4px}
+.hourly-graph{margin-bottom:12px}
+.hourly-graph svg{width:100%;height:auto;display:block}
+.hour .mm{color:#1479c9;font-weight:700;font-size:12px}
+.day .extra{display:block;color:var(--muted);font-weight:600;font-size:12px;margin-top:2px}
+@media(max-width:420px){.compare .cell .v{font-size:18px}.rain-bars .rb span{font-size:9px}}
 
-/* Accessibility + edge-to-edge (targetSdk 36) safe areas */
+/* Play-standard polish: edge-to-edge safe areas (targetSdk 35+), keyboard
+   focus visibility, reduced motion. */
 .wrap{padding-top:calc(26px + env(safe-area-inset-top,0px));
 padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
-button:focus-visible,input:focus-visible,a:focus-visible{
-outline:3px solid var(--amber);outline-offset:2px}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.cloud{animation:none}
-.pill:hover,.lga:hover{transform:none}}
+.pill:hover,.chip:hover,.lga:hover{transform:none}}
 
 /* ---- Christmas seasonal theme (body.christmas, Dec 1-27 only; date gate in
    weather-core.js christmasTheme, auto-off Dec 28). Decoration only. ---- */

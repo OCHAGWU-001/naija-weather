@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Naija Weather 🇳🇬 — every Nigerian LGA forecast</title>
-<meta name="description" content="Live weather for all 774 Nigerian LGAs: tap your state, pick your LGA. Hourly and 7-day forecast, two-source temperature check (Open-Meteo + MET Norway), air quality, sunrise and extreme-weather alerts. Free data, no key, offline cache.">
+<meta name="description" content="Live weather for all 774 Nigerian LGAs: pick your state, tap your LGA. Hourly graph, rain outlook, air quality, two-source temperature check, 7-day forecast and safety alerts. Free Open-Meteo + MET Norway data, offline cache.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,17 +17,18 @@
     <div class="tools">
       <button id="unitBtn" class="pill" title="Switch °C / °F">°C</button>
       <button id="refreshBtn" class="pill" title="Refresh forecast">↻ Refresh</button>
-      <button id="floatBtn" class="pill" title="Floating window (picture-in-picture)" hidden>⧉ Float</button>
+      <button id="floatBtn" class="pill" title="Open in a floating window you can still tap and use" hidden>⧉ Float</button>
     </div>
   </header>
 
   <div class="searchbar">
     <input id="search" type="search" placeholder="Search your LGA or state — e.g. Ikeja, Makurdi, Kano…" aria-label="Search LGA or state">
   </div>
-  <div id="favBar" class="favbar" hidden>
-    <span class="fav-label">⭐ Favourites</span><span id="favChips" class="favchips"></span>
-  </div>
   <section class="card picker">
+    <div id="favBox" hidden>
+      <h3>⭐ My favourite places</h3>
+      <div id="favourites" class="lgas" aria-label="Favourite places"></div>
+    </div>
     <h3>📍 Pick your state, then your LGA</h3>
     <div id="states" class="states" aria-label="States"></div>
     <div id="regionBanner"></div>
@@ -42,6 +43,7 @@
 
   <section id="hero" class="card hero" hidden>
     <div id="heroBanner"></div>
+    <div id="alertsBox" class="alerts" hidden></div>
     <div class="hero-main">
       <div>
         <h2 id="cityName"></h2>
@@ -49,18 +51,25 @@
         <div class="bigtemp"><span id="temp"></span><span id="condIcon" class="cond-icon"></span></div>
         <p id="cond" class="cond"></p>
         <p id="hilo" class="muted"></p>
-        <button id="favBtn" class="pill favbtn" title="Save this LGA as a favourite">☆ Save favourite</button>
+        <button id="favBtn" class="pill fav-btn" title="Save this place as a favourite">☆ Save favourite</button>
       </div>
       <ul id="advice" class="advice"></ul>
     </div>
-    <div id="sourceCheck" class="sourcecheck" aria-label="Two-source temperature check"></div>
+    <div id="sourceCompare" class="compare" aria-live="polite"></div>
     <div class="details" id="details"></div>
+    <div id="airBox" class="airbox"></div>
+  </section>
+
+  <section id="rainCard" class="card" hidden>
+    <h3>🌧️ Rain outlook — next 4 hours <small class="muted">(15-minute model estimate)</small></h3>
+    <p id="rainText" class="rain-text"></p>
+    <div id="rainBars" class="rain-bars" aria-label="Rain amount every 15 minutes"></div>
+    <p class="muted small">Bars = expected rain (mm) each 15 minutes from Open-Meteo model data — in many regions this is interpolated from hourly data, so treat timing as a guide, not a promise for your street.</p>
   </section>
 
   <section id="hourlyCard" class="card" hidden>
     <h3>Next 24 hours</h3>
-    <div id="tempGraph" class="tempgraph" aria-label="Hourly temperature graph"></div>
-    <p id="rainOutlook" class="muted rainoutlook"></p>
+    <div id="hourlyGraph" class="hourly-graph"></div>
     <div id="hourly" class="hourly"></div>
   </section>
 
@@ -89,13 +98,15 @@
   </section>
 
   <footer>
-    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · Weather data from <a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0) · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · Data from <a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0) · USGS · GDACS (free, no key) · LGA list: temikeezy/nigeria-geojson-data (MIT) ·
     Times in Africa/Lagos · Place photos: Wikipedia / Wikimedia Commons (free licences) · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>
-<script src="lga-data.js"></script>
+<script src="nigeria-data.js"></script>
 <script src="weather-core.js"></script>
 <script src="landmarks.js"></script>
+<script src="neutralino.js"></script>
 <script src="app.js"></script>
+<script src="desktop.js"></script>
 </body>
 </html>

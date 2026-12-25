@@ -1,0 +1,15 @@
+What's new in Naija Weather v2.7
+
+Windows now looks and works exactly like the Android app - same design,
+same cards, same hourly graph and 7-day forecast for all 774 LGAs.
+
+Fixed: on Windows the high/low temperatures, rain chance, UV, air quality
+and forecast could wrongly show 0. They now show the real values, same as
+Android.
+
+Fixed: "Hide to tray" on Windows now properly hides the app to the system
+tray instead of closing it. Click the tray icon to reopen it, or
+right-click the tray icon to open, use widget mode, or quit.
+
+Thank you for using Naija Weather!
+- Isaac Ochagwu Ijachi

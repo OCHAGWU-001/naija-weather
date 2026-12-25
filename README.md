@@ -8,6 +8,21 @@ state capital.
 
 ![Naija Weather UI preview](screenshot.png)
 
+## What's new in v2.8 🪟
+
+- **Windows is now the same app as Android** — the plain native Windows
+  window is gone. The Windows build embeds the exact same interface and
+  weather code as Android (cards, hourly graph, 7-day forecast, favourites,
+  two-source check), so the design and the numbers always match.
+- **Fixed wrong zeros on Windows** — high/low, rain chance, UV, air quality
+  (AQI/PM2.5) and the 7-day forecast could show 0 on Windows while Android
+  was correct. That bug is gone with the shared code.
+- **Hide to tray works properly** — the new **⬇ Hide to tray** button hides
+  the app to the system tray (it keeps running); click the tray icon to
+  reopen, right-click for Open / Widget / Hide / Quit. The tray menu shows
+  your LGA and temperature. **📌 Widget** gives the small always-on-top
+  window. The X button closes the app fully.
+
 ## What's new in v2.6 🎄
 
 - **Christmas seasonal theme** — from **1 to 27 December** the app wears
@@ -104,16 +119,17 @@ INTERNET, opt-in POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED — **no
 location permission**, you pick your LGA by hand) lives in `android/`;
 build it with `android/build-apk.sh` (needs JDK 17 + Android SDK
 platform/build-tools 36). A ready APK is in
-`builds/naija-weather-v2.6.apk` (v2.6, versionCode 8, targetSdk 36).
+`builds/naija-weather-v2.8.apk` (v2.8, versionCode 9, targetSdk 36).
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 38 tests: 774 LGAs, per-state counts, search,
+node tests/test_core.js   # 46 tests: 774 LGAs, per-state counts, search,
                           # parsing, advice, alert thresholds, night summary,
                           # USGS/GDACS relevance, MET Norway parsing/averaging/
                           # failure, AQI, rain outlook, moon phase, favourites, graph,
-                          # Christmas theme date gate (Dec 1-27 on, auto-off Dec 28)
+                          # Christmas theme date gate (Dec 1-27 on, auto-off Dec 28),
+                          # compass/UV/advice/heat boundary + invalid-input cases
 ```
 
 ## Roadmap
@@ -146,27 +162,26 @@ Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app buil
   portrait/landscape and foldables opened flat, and a short-screen mode
   for flip phones half-open. Rotating or unfolding never loses your place.
 
-## 🪟 Windows version (v2.6)
+## 🪟 Windows version (v2.8)
 
-A real native Windows app — single `NaijaWeather.exe`, no install, just
-double-click (Windows 10/11, 64-bit). All 774 LGAs in a dropdown, current
-conditions (gusts, dew point, visibility, UV, air quality, moon phase) +
-**Open-Meteo vs MET Norway two-source check** + 7-day forecast with rain
-mm/gusts, remembers your LGA, auto-refreshes every 30 minutes. **Widget** button shrinks it to a small always-on-top desktop
-widget; **Hide to tray** minimises it to the system tray (click the tray
-icon to bring it back). Source in `windows/` (`main.c`, Win32 + WinINet);
-rebuild with `windows/build-windows.sh` (zig cc cross-build from Linux)
-or MinGW/MSVC on Windows. Note: the EXE is unsigned, so Windows SmartScreen
-may ask once — choose "More info → Run anyway".
+Single `NaijaWeather.exe`, no install, just double-click (Windows 10/11,
+64-bit, uses the built-in WebView2). It embeds the **exact same app as
+Android** — same design, same 774 LGAs, same forecast code — plus desktop
+extras: **📌 Widget** (small always-on-top window) and **⬇ Hide to tray**
+(keeps running in the system tray; click the tray icon to reopen,
+right-click for Open / Widget / Hide / Quit; the X button closes fully).
+Source in `windows/` (Neutralinojs shell, `desktop.js`); rebuild with
+`windows/build-windows.sh`. Note: the EXE is unsigned, so Windows
+SmartScreen may ask once — choose "More info → Run anyway".
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬
 
-## 🏪 Google Play Store readiness (v2.6)
+## 🏪 Google Play Store readiness (v2.8)
 
 Built to Play standard; **not yet published** (no developer account action
 taken). Status:
 
-- **Package** `com.isaac.naijaweather`, versionName 2.6, versionCode 8,
+- **Package** `com.isaac.naijaweather`, versionName 2.7, versionCode 9,
   minSdk 24, **targetSdk 36** (Android 16 — required for new Play
   submissions since 31 Aug 2026), edge-to-edge safe-area padding,
   adaptive + round launcher icon, resizeable/split-screen/floating.
@@ -198,3 +213,7 @@ taken). Status:
   testing requirements for new personal accounts, then submission.
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬
+
+
+## v2.8 (25 Dec 2026)
+Rebuilt from OCHAGWU World Weather resources/UI, Nigeria-only: 37 states/FCT and all 774 LGAs, fresh GPS nearest-LGA, tray hide/reopen, loading timeout with saved-forecast fallback. Built by Isaac Ochagwu Ijachi.

@@ -19,12 +19,12 @@ BT="$SDK/build-tools/36.0.0"
 AJAR="$SDK/platforms/android-36/android.jar"
 APP="$HOME/workspace/github-apps/naija-weather/android"
 ROOT="$(dirname "$APP")"
-VERSION_NAME="2.6"; VERSION_CODE=8
+VERSION_NAME="2.8"; VERSION_CODE=10
 OUT="$APP/builds"; mkdir -p "$OUT" "$APP/obj" "$APP/gen" "$APP/assets"
 cd "$APP"
 # Keep the WebView assets identical to the web app (single source of truth).
 cp "$ROOT/index.html" "$ROOT/style.css" "$ROOT/app.js" "$ROOT/weather-core.js" \
-   "$ROOT/lga-data.js" "$ROOT/landmarks.js" assets/
+   "$ROOT/nigeria-data.js" "$ROOT/landmarks.js" "$ROOT/neutralino.js" "$ROOT/desktop.js" assets/
 rm -rf obj/classes obj/res.zip obj/unsigned.apk obj/aligned.apk obj/classes.dex
 "$BT/aapt2" compile --dir res -o obj/res.zip
 "$BT/aapt2" link -o obj/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets \

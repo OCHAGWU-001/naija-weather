@@ -1,0 +1,12 @@
+{
+  "name": "naija-weather-windows",
+  "version": "2.8.0",
+  "private": true,
+  "description": "Naija Weather for Windows (Neutralinojs desktop shell, same UI/data as Android, widget mode + tray). Built by Isaac Ochagwu Ijachi.",
+  "scripts": {
+    "build": "bash build-windows.sh"
+  },
+  "devDependencies": {
+    "@neutralinojs/neu": "^11.8.0"
+  }
+}

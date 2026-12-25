@@ -14,3 +14,7 @@ screenshot.png
 *.exe
 *.apk
 *.pdb
+windows/node_modules/
+windows/dist/
+windows/bin/
+windows/resources/

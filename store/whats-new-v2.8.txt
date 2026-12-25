@@ -1,0 +1,19 @@
+What's new in Naija Weather v2.8
+
+Rebuilt from the OCHAGWU World Weather design and resources, made
+Nigeria-only: pick your state, then tap any of all 774 LGAs.
+
+Same beautiful cards as World Weather: live temperature, rain outlook,
+hourly graph, air quality, two-source temperature check, 7-day forecast,
+sunrise and safety alerts.
+
+Fixed: Windows no longer sits on "Loading weather..." with the old plain
+screen. It now opens the full Naija Weather design, same as Android.
+
+Fixed: "Hide to tray" properly hides to the system tray; click the tray
+icon to reopen, right-click to open, use widget mode, or quit.
+
+"Use my location" takes a fresh GPS fix and finds your nearest LGA.
+
+Thank you for using Naija Weather!
+- Isaac Ochagwu Ijachi
