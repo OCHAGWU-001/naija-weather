@@ -8,6 +8,17 @@ state capital.
 
 ![Naija Weather UI preview](screenshot.png)
 
+## What's new in v2.11 🔄
+
+- **Automatic server sync** — weather re-fetches from Open-Meteo on
+  opening, on focus/show/tray restore, on location change, on reconnect,
+  and **every 10 minutes** while running, including widget/gadget mode.
+- **No old data dressed as current** — saved offline weather is labelled
+  **⚠ Stale saved data** with its save time until sync finishes; the full
+  app, widget and tray share the same synced forecast and status.
+- **API-safe retries** — failed syncs back off (1/2/5/10 minutes,
+  respecting Retry-After) instead of hammering the free weather server.
+
 ## What's new in v2.8 🪟
 
 - **Windows is now the same app as Android** — the plain native Windows

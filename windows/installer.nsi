@@ -3,7 +3,7 @@ Unicode True
 !include "MUI2.nsh"
 !define APPNAME "Naija Weather"
 !define EXENAME "NaijaWeather.exe"
-!define VERSION "2.8.0"
+!define VERSION "2.11.0"
 Name "${APPNAME}"
 OutFile "..\builds\NaijaWeather-Setup.exe"
 InstallDir "$PROGRAMFILES64\Naija Weather"

@@ -19,7 +19,7 @@ BT="$SDK/build-tools/36.0.0"
 AJAR="$SDK/platforms/android-36/android.jar"
 APP="$HOME/workspace/github-apps/naija-weather/android"
 ROOT="$(dirname "$APP")"
-VERSION_NAME="2.10"; VERSION_CODE=12
+VERSION_NAME="2.11"; VERSION_CODE=13
 OUT="$APP/builds"; mkdir -p "$OUT" "$APP/obj" "$APP/gen" "$APP/assets"
 cd "$APP"
 # Keep the WebView assets identical to the web app (single source of truth).
