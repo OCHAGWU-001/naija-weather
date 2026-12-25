@@ -1,8 +1,8 @@
 {
   "applicationId": "com.isaac.naijaweather",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "defaultMode": "window",
-  "port": 0,
+  "port": 18923,
   "documentRoot": "/resources/",
   "url": "/",
   "enableServer": true,
@@ -16,7 +16,9 @@
     "app.*",
     "os.*",
     "window.*",
-    "events.*"
+    "events.*",
+    "storage.*",
+    "computer.*"
   ],
   "modes": {
     "window": {

@@ -117,6 +117,25 @@ def main():
         payload = {n: z.read(n) for n in z.namelist() if n.startswith("Assets/")}
     manifest = re.sub(r'(<Identity[^>]*Version=")[^"]+"',
                       rf'\g<1>{VERSION}"', manifest, count=1)
+
+    # Desktop-gadget launch-with-Windows: declare an opt-in startup task.
+    # Enabled="false" = user turns it on in Settings > Apps > Startup;
+    # packaged apps cannot flip it themselves (registry Run keys are
+    # virtualised inside MSIX), so the app opens that settings page.
+    if "windows.startupTask" not in manifest:
+        display = re.search(r"<DisplayName>([^<]+)</DisplayName>", manifest).group(1)
+        task_id = re.sub(r"[^A-Za-z0-9]", "", display) + "WidgetStartup"
+        manifest = manifest.replace(
+            'xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"',
+            'xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" '
+            'xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"')
+        manifest = manifest.replace('IgnorableNamespaces="uap rescap"',
+                                    'IgnorableNamespaces="uap rescap desktop"')
+        ext = ('<Extensions><desktop:Extension Category="windows.startupTask" '
+               f'Executable="{exe_name}" EntryPoint="Windows.FullTrustApplication">'
+               f'<desktop:StartupTask TaskId="{task_id}" Enabled="false" '
+               f'DisplayName="{display}"/></desktop:Extension></Extensions>')
+        manifest = manifest.replace("</Application>", ext + "</Application>", 1)
     payload["AppxManifest.xml"] = manifest.encode()
     payload[exe_name] = open(os.path.join(ROOT, "builds", exe_name), "rb").read()
     # Unsigned package: drop the signature content-type declarations.
