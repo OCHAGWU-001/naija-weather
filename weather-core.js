@@ -365,6 +365,11 @@
       condition: d.label + ' \u00B7 feels ' + fmtTemp(c.feelsLike, unit),
       hilo: 'H ' + fmtTemp(today.max, unit) + '  L ' + fmtTemp(today.min, unit) +
         (today.rainChance == null ? '' : '  Rain ' + today.rainChance + '%'),
+      hours: (f.hourly || []).slice(0, 5).map(function (h, i) {
+        var hd = describe(h.code, h.isDay);
+        return { t: i === 0 ? 'Now' : String(h.time || '').slice(11, 16), icon: hd.icon,
+          temp: fmtTemp(h.temp, unit), rain: h.rainChance == null ? '—' : h.rainChance + '%' };
+      }),
       updated: c.time || '' };
   }
   // Responsive mode for phones, split-screen halves, foldables, tablets, desktop.

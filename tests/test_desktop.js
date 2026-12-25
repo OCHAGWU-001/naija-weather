@@ -22,29 +22,41 @@ function load(trayFails) {
       focus: () => calls.push('focus'),
       setSize: s => calls.push('setSize:' + s.width + 'x' + s.height),
       setAlwaysOnTop: v => calls.push('alwaysOnTop:' + v),
-      move: () => calls.push('move'), center: () => calls.push('center'),
+      move: (x,y) => calls.push('move:'+x+','+y), center: () => calls.push('center'),
+      setBorderless: v => calls.push('borderless:'+v),
+      setDraggableRegion: id => calls.push('drag:'+id),
+      getPosition: () => Promise.resolve({x:40,y:40}),
+      getSize: () => Promise.resolve({width:340,height:430}),
     },
     os: {
       setTray: o => { calls.push('setTray'); Neutralino._tray = o;
         return trayFails ? Promise.reject(new Error('no tray')) : Promise.resolve(); },
-      showNotification: (t, c) => calls.push('notify'),
+      showNotification: (t, c) => { calls.push('notify'); calls.push('notify:'+t); return Promise.resolve(); },
       showMessageBox: () => calls.push('messageBox'),
     },
     app: { exit: () => calls.push('exit') },
     events: { on: (name, fn) => { handlers[name] = fn; } },
   };
+  const panel = { id:'desktopWidget', style:{}, setAttribute(){}, querySelectorAll: () => [] };
+  const classes = new Set();
   const document = {
     title: 'Naija Weather 🇳🇬 — every Nigerian LGA forecast',
     readyState: 'complete',
+    body: { classList: { toggle:(c,on)=>{ on?classes.add(c):classes.delete(c); }, contains:c=>classes.has(c) },
+            appendChild(el){ if(el.id) buttons[el.id]=el; } },
     querySelector: () => tools,
-    getElementById: id => buttons[id] || null,
-    createElement: () => ({ addEventListener(ev, fn) { this._click = fn; } }),
+    getElementById: id => id==='desktopWidget' ? panel : (buttons[id] || null),
+    createElement: () => ({ style:{}, setAttribute(){}, querySelectorAll: () => [],
+      addEventListener(ev, fn) { this._click = fn; } }),
     addEventListener() {},
   };
   const window = { Neutralino };
   const location = { search: '' };
-  new Function('window', 'document', 'location', 'Neutralino', src)(window, document, location, Neutralino);
-  return { calls, buttons, handlers, window, Neutralino };
+  const store={}; const localStorage={getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;}};
+  const screen={availWidth:1280,availHeight:800};
+  window.addEventListener=()=>{};
+  new Function('window','document','location','Neutralino','localStorage','screen',src)(window,document,location,Neutralino,localStorage,screen);
+  return { calls, buttons, handlers, window, Neutralino, panel, classes };
 }
 
 (async () => {
@@ -53,7 +65,7 @@ function load(trayFails) {
   ok('widget + hide-to-tray buttons are added on desktop', env.buttons.widgetBtn && env.buttons.trayBtn);
   ok('tray icon created at startup', env.calls.includes('setTray'));
   const ids = env.Neutralino._tray.menuItems.map(i => i.id).filter(Boolean);
-  ok('tray menu has open/widget/hide/quit', ['show','widget','hide','quit'].every(i => ids.includes(i)));
+  ok('tray menu has open/widget/test/hide/quit', ['show','widget','test','hide','quit'].every(i => ids.includes(i)));
 
   env.window.ochagwuDesktop.setWidget({ place: 'Ikeja, Lagos', temp: '32°C', condition: 'Partly cloudy' });
   ok('tray menu shows live place/temp', env.Neutralino._tray.menuItems[0].text.includes('Ikeja'));
@@ -72,9 +84,14 @@ function load(trayFails) {
 
   env.calls.length = 0;
   env.buttons.widgetBtn._click();
-  ok('widget mode shrinks + always on top', env.calls.includes('setSize:360x480') && env.calls.includes('alwaysOnTop:true'));
+  ok('widget is dedicated compact view, borderless + on top (not minimize)', env.calls.includes('setSize:340x430') && env.calls.includes('alwaysOnTop:true') && env.calls.includes('borderless:true') && env.classes.has('widget-mode') && env.panel.innerHTML.includes('dw-temp'));
+  ok('widget panel shows place/temp/hours controls', env.panel.innerHTML.includes('Ikeja') && env.panel.innerHTML.includes('dwOpacity'));
   env.buttons.widgetBtn._click();
   ok('full window restores size + drops always-on-top', env.calls.includes('setSize:1100x820') && env.calls.includes('alwaysOnTop:false'));
+
+  env.calls.length = 0;
+  const notified = await env.window.ochagwuDesktop.testNotification();
+  ok('test notification uses native Windows toast', notified === true && env.calls.some(c => c.startsWith('notify:') && c.includes('notifications are working')));
 
   env.calls.length = 0;
   env.handlers.trayMenuItemClicked({ detail: { id: 'quit' } });
