@@ -226,6 +226,14 @@ t('unknown LGA falls back to labelled region then signboard', () => {
   const w = LM.signboard({ name: 'Smalltown', country: 'France' });
   assert.strictEqual(w.main, 'SMALLTOWN');
 });
+t('non-finite temperature never displays as Infinity', () => {
+  assert.strictEqual(W.fmtTemp(Infinity, 'C'), '—');
+  assert.strictEqual(W.fmtTemp(-Infinity, 'F'), '—');
+  assert.strictEqual(W.fmtTemp1(Infinity, 'C'), '—');
+  assert.strictEqual(W.fmtDiff(Infinity, 'F'), '—');
+  assert.strictEqual(W.fmtTemp('30', 'C'), '—');
+  assert.strictEqual(W.fmtTemp(30, 'C'), '30°C');
+});
 console.log(`\n${n} tests passed`);
 
 // ---- v1.3 widget + responsive layout ----
